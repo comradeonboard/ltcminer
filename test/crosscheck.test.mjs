@@ -5,16 +5,19 @@ import { pbkdf2Sync, scryptSync } from 'node:crypto';
 import {
   pbkdf2Sha256,
   litecoinHash,
+  sha256d,
   hexToBytes,
   wordsToHex,
   displayWords,
 } from '../docs/scrypt.js';
 
 /*
- * Real Litecoin genesis header, taken verbatim from a block explorer:
- *   curl https://litecoinspace.org/api/block/<genesis>/header
- *   -> 0100...0000 d9ced4ed...bdd97 b9aa8e4e f0ff0f1e cd513f7c
+ * Independent implementation cross-check. `node:crypto` computes the same
+ * scrypt/PBKDF2 primitives, so if these agree then the hand-written code in
+ * docs/scrypt.js is doing the crypto correctly and any remaining bug must be
+ * in byte ordering or target math.
  */
+
 const HEADER_HEX =
   '01000000' +
   '00'.repeat(32) +
@@ -23,7 +26,8 @@ const HEADER_HEX =
   'f0ff0f1e' +
   'cd513f7c';
 
-const GENESIS_HASH = '12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2';
+/* Block id (what explorers show) is SHA256d, not scrypt. */
+const GENESIS_ID = '12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2';
 
 test('PBKDF2-SHA256 with an 80-byte key matches node:crypto', () => {
   const header = hexToBytes(HEADER_HEX);
@@ -41,21 +45,17 @@ test('scrypt(1024,1,1) raw output matches node:crypto', () => {
     p: 1,
   });
 
-  console.log('ours raw       :', Buffer.from(ours).toString('hex'));
-  console.log('node raw       :', ref.toString('hex'));
-  console.log('node reversed  :', Buffer.from(ref).reverse().toString('hex'));
-  console.log('ours display   :', wordsToHex(displayWords(ours)));
-  console.log('genesis hash   :', GENESIS_HASH);
-
   assert.equal(Buffer.from(ours).toString('hex'), ref.toString('hex'));
 });
 
-test('which byte order equals the genesis hash', () => {
-  const raw = Buffer.from(hexToBytes(HEADER_HEX));
-  const ref = scryptSync(raw, raw, 32, { N: 1024, r: 1, p: 1 });
-  const forward = ref.toString('hex');
-  const reversed = Buffer.from(ref).reverse().toString('hex');
-  console.log('forward  :', forward, forward === GENESIS_HASH ? '<== genesis' : '');
-  console.log('reversed :', reversed, reversed === GENESIS_HASH ? '<== genesis' : '');
-  assert.ok(forward === GENESIS_HASH || reversed === GENESIS_HASH);
+test('display order is the full byte reversal of raw scrypt output', () => {
+  const header = hexToBytes(HEADER_HEX);
+  const ours = litecoinHash(header);
+  const reversed = Buffer.from(ours).reverse().toString('hex');
+  assert.equal(wordsToHex(displayWords(ours)), reversed);
+});
+
+test('genesis block id is SHA256d of the header', () => {
+  const id = wordsToHex(displayWords(sha256d(hexToBytes(HEADER_HEX))));
+  assert.equal(id, GENESIS_ID);
 });

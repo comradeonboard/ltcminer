@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LTC Miner - how this was built and deployed</title>
+  <meta name="description" content="The full build, test and deployment process for the ltcminer browser miner: scrypt vectors, GitHub Pages, Cloudflare Worker relay, credentials and verification.">
+  <meta name="theme-color" content="#0b0d10">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <header class="top">
+    <div class="brand">
+      <a href="./index.html" style="text-decoration:none;color:inherit">
+        <span class="mark">Ł</span>
+        <span class="name">LTC<em>MINER</em></span>
+      </a>
+    </div>
+    <div class="coin-tag">Process</div>
+    <div class="status"><a href="./index.html">back to miner</a></div>
+  </header>
+
+  <main>
+    <section class="panel hero">
+      <div class="hero-head">
+        <div>
+          <div class="label">Documentation</div>
+          <div class="hashrate" style="font-size:clamp(1.4rem,6vw,2.4rem)">How this was built</div>
+        </div>
+        <div class="hero-badge">SCRYPT</div>
+      </div>
+      <p class="note">
+        This page is the same process that lives in the repository README, kept on
+        the deployed site so the running code and its provenance stay together.
+      </p>
+    </section>
+
+    <section class="panel explain">
+      <h2>What is running here</h2>
+      <ol class="steps">
+        <li><b>Static page.</b> <code>docs/</code> is plain HTML, CSS and ES modules. GitHub Pages serves it with a legacy build from branch <code>main</code>, folder <code>/docs</code>.</li>
+        <li><b>Real hashing.</b> <code>docs/scrypt.js</code> implements SHA-256, HMAC, PBKDF2, Salsa20/8, BlockMix, ROMix and scrypt from scratch. <code>docs/miner-worker.js</code> grinds nonce ranges. Nothing is simulated.</li>
+        <li><b>Relay.</b> Browsers cannot open TCP, so <code>src/index.js</code> runs on a Cloudflare Worker, opens one outbound TCP socket to an allow-listed pool, and forwards Stratum JSON over a WebSocket at <code>/ws</code>.</li>
+        <li><b>Pool.</b> Shares go to <code>eu.litecoinpool.org:3333</code> or another allow-listed pool. A share is only counted when the pool accepts it.</li>
+      </ol>
+      <p class="fine">
+        scrypt is memory-hard: every candidate does 1024 rounds and touches 128 KiB.
+        A phone does a few thousand hashes per second. The payout is effectively zero.
+      </p>
+    </section>
+
+    <section class="panel explain">
+      <h2>The two hashes</h2>
+      <ol class="steps">
+        <li><b>Block id.</b> <code>SHA256d(header)</code>. This is what explorers show and what the next block links to.</li>
+        <li><b>Proof of work.</b> <code>scrypt(header, header, N=1024, r=1, p=1)</code>. This is what the pool difficulty target is compared against.</li>
+        <li><b>Display order.</b> Raw scrypt output is little-endian. The displayed hash is the full 32-byte reversal, matching <code>uint256::ToString()</code>. Reversing only 4-byte words produces the right crypto but wrong hashes, so every share is rejected.</li>
+        <li><b>Genesis check.</b> The genesis block id is <code>12a765e3...bfe2</code> (SHA-256d). Its scrypt proof of work is a different value that meets nbits <code>0x1e0ffff0</code>.</li>
+      </ol>
+    </section>
+
+    <section class="panel explain">
+      <h2>Build and test</h2>
+      <ol class="steps">
+        <li><b>No build step.</b> The browser parses the modules directly. Wrangler only uploads <code>src/index.js</code> plus the asset bindings.</li>
+        <li><b>Syntax check.</b> <code>npm run check</code> runs <code>node --check</code> over every script.</li>
+        <li><b>Unit tests.</b> <code>npm test</code> checks the RFC 7914 vector, all five official Litecoin scrypt vectors, the genesis id and proof of work, target math, and a byte-for-byte <code>node:crypto</code> cross-check.</li>
+        <li><b>CI.</b> GitHub Actions runs the check and tests on every push. A failed test blocks the deploy job.</li>
+      </ol>
+      <p class="fine">
+        The official vectors from <code>litecoin-project/litecoin/src/test/scrypt_tests.cpp</code>
+        are the oracle. They caught the display-order bug.
+      </p>
+    </section>
+
+    <section class="panel explain">
+      <h2>Deploying the relay</h2>
+      <ol class="steps">
+        <li>Create a Cloudflare API token from <b>My Profile &rarr; API Tokens</b>. The <b>Edit Cloudflare Workers</b> template is enough: Workers Scripts Edit, Account Settings Read, User Details Read.</li>
+        <li>Add <code>CLOUDFLARE_API_TOKEN</code> and <code>CLOUDFLARE_ACCOUNT_ID</code> as GitHub Actions repository secrets.</li>
+        <li>Run <b>build-and-deploy</b>. The workflow tests first, then uploads the script with plain-text <code>DEFAULT_POOL</code> and <code>ALLOWED_POOLS</code> bindings.</li>
+        <li>Enable the <code>workers.dev</code> subdomain and check <code>/healthz</code>. It must return <code>ok</code>.</li>
+      </ol>
+      <p class="fine">
+        The allowlist is intentional. The Worker is not a general TCP proxy; only the
+        pool host and port pairs baked into the bindings can be reached.
+      </p>
+    </section>
+
+    <section class="panel explain">
+      <h2>GitHub Pages</h2>
+      <ol class="steps">
+        <li>Pages uses the legacy builder, branch <code>main</code>, folder <code>/docs</code>.</li>
+        <li>A push to <code>main</code> republishes the site. There is no Pages workflow and no generated artifact to drift.</li>
+        <li>The Worker uploads the same <code>docs/</code> folder as static assets, so the Worker URL can serve this page and the relay together.</li>
+      </ol>
+    </section>
+
+    <section class="panel explain">
+      <h2>Credentials</h2>
+      <ol class="steps">
+        <li>Tokens are never committed and never put in a URL. They live in a local <code>.env</code> with mode 600 and in GitHub encrypted secrets.</li>
+        <li><code>.env</code>, <code>.wrangler/</code>, <code>node_modules/</code> and <code>dist/</code> are in <code>.gitignore</code>.</li>
+        <li>A token cannot be copied or extended. To replace one, create a new token with the same permissions, update <code>.env</code> and the repository secret, then delete the old token.</li>
+      </ol>
+    </section>
+
+    <section class="panel explain">
+      <h2>Verifying</h2>
+      <ol class="steps">
+        <li><code>curl https://ltcminer.YOUR-SUBDOMAIN.workers.dev/healthz</code> returns <code>ok</code>.</li>
+        <li>A WebSocket upgrade against <code>/ws?pool=eu.litecoinpool.org:3333</code> returns <code>101</code> and then Stratum lines.</li>
+        <li>A <code>502</code> means the Worker cannot reach the pool, not that the page is broken.</li>
+        <li>On the page, <b>Start mining</b> produces <code>subscribed</code>, <code>authorized</code>, and eventually <code>share accepted</code>. Rejections are shown verbatim.</li>
+      </ol>
+      <p class="fine">
+        A phone may run for a long time without a share. That is expected at this hashrate.
+      </p>
+    </section>
+
+    <section class="panel explain">
+      <h2>Source</h2>
+      <p class="note">
+        Repository: <a href="https://github.com/comradeonboard/ltcminer">github.com/comradeonboard/ltcminer</a>.
+        Read the README there for the same process, the file table and troubleshooting.
+      </p>
+      <p class="fine">
+        Only mine on hardware you own, with the owner's consent. Mining on other people's
+        devices without permission is abuse.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <span>Real hashing. No fake blocks.</span>
+    <span class="sep">·</span>
+    <a href="./index.html">Miner</a>
+    <span class="sep">·</span>
+    <a href="https://github.com/comradeonboard/ltcminer">Source on GitHub</a>
+  </footer>
+</body>
+</html>

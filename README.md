@@ -7,7 +7,8 @@ actual Stratum pool. There is no simulated chain, no fake blocks, and no
 pretend rewards. If the pool accepts a share, the pool accepted a hash your
 phone computed.
 
-- Live preview: https://comradeonboard.github.io/ltcminer/
+- Live site: https://comradeonboard.github.io/ltcminer/
+- Process notes page: https://comradeonboard.github.io/ltcminer/process.html
 
 ## What this is, and what it is not
 
@@ -24,7 +25,7 @@ mining, not because it will pay.
 Only run this on hardware you own, with the owner's consent. Mining on other
 people's devices without permission is abuse.
 
-## How it works
+## Architecture
 
 ```
 browser (Web Workers, scrypt)
@@ -45,42 +46,111 @@ The page never auto-starts. Mining begins only when you press **Start mining**.
 
 ## The scrypt part
 
-Litecoin's block hash is not SHA-256d:
+Litecoin has two different 256-bit values per block, and mixing them up is the
+classic scrypt-port bug:
 
 ```
-block_hash = scrypt(password = header, salt = header, N = 1024, r = 1, p = 1, dkLen = 32)
+block id (explorers, next block's prevhash) = SHA256d(header)
+proof of work (share target)                = scrypt(header, header, N=1024, r=1, p=1)
 ```
+
+The genesis **block id** is `12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2`,
+which is `SHA256d` of the genesis header. The genesis **scrypt proof of work**
+is a different value, `0000050c34a64b415b6b15b37f2216634b5b1669cb9a2e38d76f7213b0671e00`
+in display order, and it is the one that satisfies nbits `0x1e0ffff0`.
 
 `docs/scrypt.js` implements SHA-256, HMAC-SHA256, PBKDF2-SHA256, Salsa20/8,
-BlockMix and ROMix from scratch with typed arrays. The unit tests check it
-against the RFC 7914 scrypt vector and against the Litecoin genesis block, so a
-green run means the implementation reproduces a real Litecoin block hash
-(`12a765e3...bfe2`).
+BlockMix and ROMix from scratch with typed arrays. The unit tests check:
 
-One subtlety worth knowing: scrypt pools define difficulty 1 as
-`0x0000ffff0000...` (2^16 times easier than Bitcoin's diff-1 target), because
-early cgminer could not handle fractional difficulties. That constant is in
-`LTC_DIFF1` in `docs/scrypt.js`.
+- the RFC 7914 scrypt vector (`N=16, r=1, p=1`);
+- all five official Litecoin scrypt vectors from
+  `litecoin-project/litecoin/src/test/scrypt_tests.cpp`;
+- that raw scrypt output matches `node:crypto` byte for byte;
+- that display order is the full 32-byte reversal, because `uint256::ToString()`
+  reverses every byte, not just 32-bit words;
+- that the genesis block id is SHA-256d while its proof of work is scrypt.
 
-## Quick start
+The display-order detail matters. Reversing only 4-byte words computes the
+right scrypt value but displays the wrong hash, so every share looks invalid.
+That bug was found and fixed by comparing against the official vectors.
 
-### 1. Deploy the relay to Cloudflare (about 5 minutes)
+Scrypt pools define difficulty 1 as `0x0000ffff0000...`, 2^16 times easier than
+Bitcoin's diff-1 target, because early cgminer could not handle fractional
+difficulties. That constant is `LTC_DIFF1` in `docs/scrypt.js`.
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `docs/index.html` | page markup |
+| `docs/app.js` | UI, job assembly, Stratum client, nonce ranges |
+| `docs/miner-worker.js` | scrypt nonce grinding loop |
+| `docs/scrypt.js` | SHA-256, HMAC, PBKDF2, scrypt, target math |
+| `docs/process.html` | the build and deploy process, readable on the site |
+| `src/index.js` | Worker: static assets + `/ws` Stratum relay |
+| `wrangler.jsonc` | Worker config and pool allowlist |
+| `test/scrypt.test.mjs` | official Litecoin scrypt vectors and genesis tests |
+| `test/crosscheck.test.mjs` | independent `node:crypto` cross-check |
+| `.github/workflows/deploy.yml` | test job + guarded Cloudflare deploy |
+
+`docs/` is plain HTML, CSS and ES modules. There is no build step. The same
+directory is served by GitHub Pages and is uploaded as the Worker's static
+assets, so the Worker URL can serve the page and relay at once.
+
+## Mining flow
+
+1. **Subscribe.** The page opens `wss://<worker>/ws?pool=<host:port>`. The
+   Worker opens TCP to that pool and forwards `mining.subscribe` and
+   `mining.authorize`.
+2. **Assemble 80 bytes.** `version` (4) + previous block hash (32) + merkle
+   root (32) + `ntime` (4) + `nbits` (4) + `nonce` (4). The merkle root uses
+   SHA-256d. Prevhash words are byte-reversed per 4-byte word as Stratum
+   requires.
+3. **Run scrypt.** `scrypt(header, header, N=1024, r=1, p=1)` gives 32 raw
+   bytes. The display hash is the full byte reversal of those bytes.
+4. **Compare and submit.** Below the pool share target, the nonce is sent as 8
+   hex characters, big-endian, with `mining.submit`. The pool replies with
+   `true` (accepted) or an error, which the page shows.
+
+## Deploy the relay to Cloudflare
+
+### Option A: GitHub Actions (recommended)
 
 1. Create a free account at https://dash.cloudflare.com
-2. Open **Workers & Pages** and pick a `workers.dev` subdomain.
-3. Copy your **Account ID** from the Workers & Pages overview.
-4. Create an API token: **My Profile -> API Tokens -> Create Token ->
-   Edit Cloudflare Workers**.
-5. In this GitHub repo: **Settings -> Secrets and variables -> Actions**, add
+2. Open **Workers & Pages** and note your `workers.dev` subdomain and
+   **Account ID**.
+3. Create an API token at **My Profile -> API Tokens -> Create Token**.
+   The **Edit Cloudflare Workers** template is enough. A custom token needs:
+   - Account -> Workers Scripts -> Edit
+   - Account -> Account Settings -> Read
+   - User -> User Details -> Read (optional)
+   - Account resources: include the account that owns the Worker
+   - No zone, DNS, Pages, R2, KV or D1 permissions
+4. In this repo: **Settings -> Secrets and variables -> Actions** and add:
    - `CLOUDFLARE_API_TOKEN`
    - `CLOUDFLARE_ACCOUNT_ID`
-6. Run the **build-and-deploy** workflow (Actions tab -> Run workflow).
-7. Check `https://ltcminer.YOUR-SUBDOMAIN.workers.dev/healthz`. It should say `ok`.
+5. Run **Actions -> build-and-deploy -> Run workflow**. The test job must pass;
+   the deploy job is skipped automatically when the token secret is empty.
+6. Check `https://ltcminer.YOUR-SUBDOMAIN.workers.dev/healthz`. It should
+   return `ok`.
 
-The Worker serves these same static files at `/` and the relay at `/ws`, so on
-the Worker URL the site configures itself automatically.
+### Option B: direct API call
 
-### 2. Get a pool account
+The deploy script used during development is a small `curl` wrapper around:
+
+```
+PUT https://api.cloudflare.com/client/v4/accounts/<account>/workers/scripts/ltcminer
+  metadata = {"main_module":"index.js","compatibility_date":"...",
+              "bindings":[{"type":"plain_text","name":"DEFAULT_POOL",...},
+                          {"type":"plain_text","name":"ALLOWED_POOLS",...}]}
+  index.js = <src/index.js>
+POST .../workers/scripts/ltcminer/subdomain   {"enabled":true}
+```
+
+The script upload is a multipart form. This keeps the Worker in sync without a
+local Node or Wrangler install.
+
+### Get a pool account
 
 Litecoin pools generally want an account name and a worker, not just an
 address. Create a free account first:
@@ -96,8 +166,24 @@ Then configure the page:
 - **Worker name**: the worker you created, for example `phone`
 - **Pool password**: the worker password, or `x` where the pool ignores it
 
-Press **Start mining**. The log will show `subscribed`, `authorized as ...`, and
+Press **Start mining**. The log shows `subscribed`, `authorized as ...`, and
 eventually `share accepted` or `share rejected`.
+
+On the Worker URL itself the page detects the same origin and configures the
+relay automatically.
+
+## GitHub Pages
+
+Pages is enabled with **legacy** build type, branch `main`, folder `/docs`.
+That means a push to `main` republishes the site directly, with no separate
+Pages workflow and no build artifacts.
+
+If Pages ever needs to be re-enabled through the API:
+
+```
+POST /repos/comradeonboard/ltcminer/pages
+{"build_type":"legacy","source":{"branch":"main","path":"/docs"}}
+```
 
 ## Local development
 
@@ -105,23 +191,60 @@ eventually `share accepted` or `share rejected`.
 npm install
 npm run check     # syntax check
 npm test          # scrypt and genesis unit tests
-npm run dev       # wrangler dev, serves docs/ + /ws locally
+npm run dev       # wrangler dev, serves docs/ and /ws locally
 ```
 
-There is no build step. `docs/` is plain HTML, CSS and ES modules, and is also
-served directly by GitHub Pages.
+The CI runner is GitHub Actions; no test runner is expected on the phone.
 
-## Files
+## Credentials and rotating them
 
-| Path | Purpose |
-| --- | --- |
-| `docs/index.html` | page markup |
-| `docs/app.js` | UI, job assembly, Stratum client, nonce ranges |
-| `docs/miner-worker.js` | scrypt nonce grinding loop |
-| `docs/scrypt.js` | SHA-256, HMAC, PBKDF2, scrypt, target math |
-| `src/index.js` | Worker: static assets + `/ws` Stratum relay |
-| `wrangler.jsonc` | Worker config, pool allowlist |
-| `test/scrypt.test.mjs` | RFC 7914 and Litecoin genesis tests |
+- Secrets live outside the repo, in a local `.env` with mode `600`, and are
+  also stored as GitHub encrypted secrets for Actions.
+- `.env`, `.wrangler/`, `node_modules/` and `dist/` are listed in `.gitignore`.
+- Never commit a token, never paste one into a page, and never put one in a
+  query string.
+
+A token cannot be duplicated. To replace an exposed one:
+
+1. Create a new token with the same permissions.
+2. Update the local `.env` and the GitHub repository secret.
+3. Delete the old token in the provider dashboard.
+4. Re-run the deploy workflow to confirm the new token works.
+
+GitHub tokens: **Settings -> Developer settings -> Personal access tokens**.
+Cloudflare tokens: **My Profile -> API Tokens**.
+
+## Verifying a deployment
+
+```sh
+curl https://ltcminer.YOUR-SUBDOMAIN.workers.dev/healthz
+# ok
+
+curl -i -H "Connection: Upgrade" -H "Upgrade: websocket" \
+  -H "Sec-WebSocket-Version: 13" \
+  -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+  "https://ltcminer.YOUR-SUBDOMAIN.workers.dev/ws?pool=eu.litecoinpool.org:3333"
+# HTTP/1.1 101 Switching Protocols, then Stratum lines
+```
+
+A `101` plus a pool `mining.set_difficulty` or `mining.notify` line means the
+outbound TCP socket works. A `502` or `530` means the Worker cannot reach the
+pool from that Cloudflare location.
+
+## Troubleshooting
+
+- **`/ws` returns 502 or hangs without data**: the pool is down, blocking the
+  Cloudflare egress IP, or the pool name is not in `ALLOWED_POOLS`.
+- **Pool sends `mining.notify` but no shares**: normal at phone hashrates. A
+  scrypt share can take a very long time.
+- **`share rejected` with "low difficulty"**: the share target is stricter than
+  what the phone is producing quickly. Lower the pool difficulty if the pool
+  allows it, or just wait.
+- **Every share rejected after a code change**: check display byte order. Raw
+  scrypt is little-endian; the pool hash is the full 32-byte reversal.
+- **Page shows "relay not configured"**: set the WebSocket URL, or open the
+  page from the Worker URL where it is inferred.
+- **GitHub Pages 404**: Pages source must be branch `main`, folder `/docs`.
 
 ## License
 

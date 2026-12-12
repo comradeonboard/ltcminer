@@ -407,12 +407,18 @@ export function targetWordsFromBigInt(t) {
   return w;
 }
 
-/** Raw scrypt output (little-endian) -> display-order words. */
+/**
+ * Raw scrypt output (little-endian) -> display-order words.
+ *
+ * Litecoin's uint256::ToString() reverses all 32 bytes, so the display value
+ * is the full byte reversal, not just a reversal of 32-bit words. Getting this
+ * wrong still passes scrypt itself but makes every share look invalid.
+ */
 export function displayWords(raw, out) {
   const w = out || new Uint32Array(8);
   for (let i = 0; i < 8; i++) {
     const o = 28 - i * 4;
-    w[i] = ((raw[o] << 24) | (raw[o + 1] << 16) | (raw[o + 2] << 8) | raw[o + 3]) >>> 0;
+    w[i] = ((raw[o + 3] << 24) | (raw[o + 2] << 16) | (raw[o + 1] << 8) | raw[o]) >>> 0;
   }
   return w;
 }

@@ -30,7 +30,8 @@ export default {
     if (url.pathname === '/healthz') {
       return new Response('ok\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     }
-    return env.ASSETS.fetch(request);
+    if (env.ASSETS) return env.ASSETS.fetch(request);
+    return new Response('Not found\n', { status: 404 });
   },
 };
 
