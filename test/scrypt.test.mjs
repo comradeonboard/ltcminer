@@ -30,7 +30,7 @@ const GENESIS_HEADER =
   '00'.repeat(32) +
   'd9ced4ed1130f7b7faad9be25323ffafa33232a17c3edf6cfd97bee6bafbdd97' +
   'b9aa8e4e' +
-  'f0ff0f1e' +
+  'f00f0f1e' +
   'cd513f7c';
 
 const GENESIS_HASH = '12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2';
