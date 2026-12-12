@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LTC Miner - real scrypt in your browser</title>
+  <meta name="description" content="A real Litecoin (scrypt) miner that runs in your browser and submits shares to a Stratum pool through a Cloudflare Worker relay.">
+  <meta name="theme-color" content="#0b0d10">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23345d9f'/%3E%3Ctext x='32' y='45' font-family='monospace' font-size='38' text-anchor='middle' fill='%23eaf1fb'%3E%C5%81%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body class="ltc">
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <header class="top">
+    <div class="brand ltc">
+      <span class="mark">Ł</span>
+      <span class="name">LTC<em>MINER</em></span>
+    </div>
+
+    <div class="coin-tag ltc">scrypt · Litecoin</div>
+
+    <div class="status">
+      <span class="dot muted" id="dot"></span>
+      <span id="status">idle</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel hero ltc">
+      <div class="hero-head">
+        <div>
+          <div class="label">Hashrate</div>
+          <div class="hashrate"><span id="hashrate">0</span><span class="unit" id="hashrate-unit">H/s</span></div>
+        </div>
+        <div class="hero-badge">LIVE POOL</div>
+      </div>
+
+      <div class="grid4">
+        <div class="cell">
+          <div class="label">Total hashes</div>
+          <div class="stat" id="total-hashes">0</div>
+        </div>
+        <div class="cell">
+          <div class="label">Shares accepted</div>
+          <div class="stat" id="shares-count">0</div>
+        </div>
+        <div class="cell">
+          <div class="label">Best share</div>
+          <div class="stat" id="best-share">-</div>
+        </div>
+        <div class="cell">
+          <div class="label">Uptime</div>
+          <div class="stat mono" id="uptime">00:00:00</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="toggle" class="primary">▶ Start mining</button>
+
+        <label class="ctl" for="threads">
+          <span>Threads</span>
+          <input id="threads" type="range" min="1" max="8" step="1" value="2">
+          <output id="threads-out">2</output>
+        </label>
+      </div>
+
+      <form id="pool-form" class="pool-form" autocomplete="off">
+        <label class="wide">
+          <span>Relay WebSocket URL</span>
+          <input id="relay" type="url" placeholder="wss://ltcminer.YOUR-SUBDOMAIN.workers.dev/ws" spellcheck="false">
+        </label>
+        <label>
+          <span>Pool</span>
+          <input id="pool" type="text" list="pool-presets" value="eu.litecoinpool.org:3333" spellcheck="false">
+          <datalist id="pool-presets">
+            <option value="eu.litecoinpool.org:3333">litecoinpool.org · EU</option>
+            <option value="us.litecoinpool.org:3333">litecoinpool.org · US East</option>
+            <option value="us2.litecoinpool.org:3333">litecoinpool.org · US West</option>
+            <option value="www.mining-dutch.nl:3421">Mining-Dutch · scrypt</option>
+          </datalist>
+        </label>
+        <label>
+          <span>Pool account / LTC address</span>
+          <input id="address" type="text" placeholder="account name or ltc1…" spellcheck="false">
+        </label>
+        <label>
+          <span>Worker name</span>
+          <input id="worker" type="text" value="phone" maxlength="24" spellcheck="false">
+        </label>
+        <label>
+          <span>Pool password</span>
+          <input id="password" type="text" value="x" maxlength="64" spellcheck="false">
+        </label>
+      </form>
+
+      <p class="note danger">
+        This submits <b>real</b> shares to a real scrypt pool through your own Cloudflare relay. A phone CPU is
+        thousands of times too slow for Litecoin ASICs - the expected payout rounds to zero. Only run it on devices
+        you own and with the owner's consent.
+      </p>
+      <p class="note">
+        Litecoin pools usually want an account name and worker, not just an address. litecoinpool.org lets you
+        create a free account; Mining-Dutch does too. Both are in the pool list.
+      </p>
+      <p class="note">
+        No relay yet? The repo's README has a 5-minute Cloudflare setup. Browsers cannot open Stratum (TCP) sockets
+        by themselves.
+      </p>
+    </section>
+
+    <section class="panel header-panel">
+      <div class="panel-head">
+        <h2>Block header</h2>
+        <span class="small">80 bytes · scrypt(1024,1,1)</span>
+      </div>
+
+      <div class="fields">
+        <div class="field"><span class="k">version</span><code id="f-version">-</code></div>
+        <div class="field"><span class="k">prev hash</span><code id="f-prev">-</code></div>
+        <div class="field"><span class="k">merkle root</span><code id="f-merkle">-</code></div>
+        <div class="field"><span class="k">time</span><code id="f-time">-</code></div>
+        <div class="field"><span class="k">bits</span><code id="f-bits">-</code></div>
+        <div class="field live"><span class="k">nonce</span><code id="f-nonce">-</code></div>
+      </div>
+
+      <div class="target">
+        <div class="target-line">
+          <span class="k">share target</span>
+          <code id="target-hex">-</code>
+          <span class="bits"><span id="target-bits">-</span></span>
+        </div>
+        <div class="bar"><div class="bar-fill" id="bar-fill"></div></div>
+        <div class="bar-note"><span id="bar-note">-</span> · a hash wins when it is numerically below the target</div>
+      </div>
+    </section>
+
+    <section class="panel shares-panel">
+      <div class="panel-head">
+        <h2>Shares <span class="small" id="shares-note">live</span></h2>
+        <button id="clear-shares" class="ghost">clear</button>
+      </div>
+      <div id="shares" class="blocks">
+        <p class="empty">No shares yet. Start mining - scrypt is slow, so the first share can take a while.</p>
+      </div>
+    </section>
+
+    <section class="panel log-panel">
+      <div class="panel-head">
+        <h2>Log</h2>
+        <button id="clear-log" class="ghost">clear</button>
+      </div>
+      <div id="log" class="log" aria-live="polite"></div>
+    </section>
+
+    <section class="panel explain">
+      <h2>What is actually happening</h2>
+      <ol class="steps">
+        <li><b>Subscribe to a pool.</b> Your Cloudflare Worker opens a TCP socket to the pool and relays Stratum JSON over a WebSocket.</li>
+        <li><b>Assemble 80 bytes.</b> version · previous block hash · merkle root · time · target bits · nonce. The merkle root uses SHA-256d; the block hash does not.</li>
+        <li><b>Run scrypt.</b> <code>scrypt(header, header, N=1024, r=1, p=1)</code> produces 32 bytes. Below the pool's share target → submit it.</li>
+      </ol>
+      <p class="fine">
+        scrypt is deliberately memory-hard: every candidate does 1024 rounds and touches 128 KiB of scratch memory.
+        That is why a phone manages a few thousand hashes per second here, against ASICs doing tens of gigahashes.
+        Real hashing, real shares, no realistic income.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <span>Real hashing. No fake blocks.</span>
+    <span class="sep">·</span>
+    <span>No cookies, no analytics, no tracking.</span>
+    <span class="sep">·</span>
+    <a id="repo-link" href="https://github.com/comradeonboard/ltcminer">Source on GitHub</a>
+  </footer>
+</body>
+</html>

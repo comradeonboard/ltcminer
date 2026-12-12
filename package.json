@@ -1,0 +1,17 @@
+{
+  "name": "ltcminer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Real Litecoin (scrypt) browser miner with a Cloudflare Worker Stratum-over-WebSocket relay.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "dry-run": "wrangler deploy --dry-run --outdir dist",
+    "test": "node --test test/*.test.mjs",
+    "check": "for f in docs/*.js src/*.js test/*.mjs; do node --check \"$f\"; done"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
