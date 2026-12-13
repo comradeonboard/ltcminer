@@ -69,5 +69,8 @@ if (button && menu) {
   });
 }
 
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => {
+  render();
+  window.scrollTo(0, 0);
+});
 render();
