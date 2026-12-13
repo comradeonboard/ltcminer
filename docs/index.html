@@ -5,11 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LTC Miner - real scrypt in your browser</title>
   <meta name="description" content="A real Litecoin (scrypt) miner that runs in your browser and submits shares to a Stratum pool through a Cloudflare Worker relay.">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <meta name="theme-color" content="#0b0d10">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23345d9f'/%3E%3Ctext x='32' y='45' font-family='monospace' font-size='38' text-anchor='middle' fill='%23eaf1fb'%3E%C5%81%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./nav.js"></script>
-  <script type="module" src="./app.js"></script>
+  <link rel="stylesheet" href="./styles.css?v=4">
+  <script type="module" src="./nav.js?v=4"></script>
+  <script type="module" src="./app.js?v=4"></script>
 </head>
 <body class="ltc locked">
   <div class="bg-grid" aria-hidden="true"></div>
@@ -40,7 +43,7 @@
         <a href="#/shares" data-nav="shares">Shares</a>
         <a href="#/log" data-nav="log">Log</a>
         <a href="#/about" data-nav="about">How it works</a>
-        <a href="./process.html" target="_blank" rel="noopener">Process docs</a>
+        <a href="./process.html?v=4" target="_blank" rel="noopener">Process docs</a>
       </nav>
     </div>
 
@@ -379,7 +382,9 @@
     <span class="sep">·</span>
     <span>No cookies, no analytics, no tracking.</span>
     <span class="sep">·</span>
-    <a href="./process.html">Process</a>
+    <span>UI v4</span>
+    <span class="sep">·</span>
+    <a href="./process.html?v=4">Process</a>
     <span class="sep">·</span>
     <a id="repo-link" href="https://github.com/comradeonboard/ltcminer">Source on GitHub</a>
   </footer>
