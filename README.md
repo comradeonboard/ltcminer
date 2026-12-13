@@ -154,10 +154,15 @@ local Node or Wrangler install.
 ### Get a pool account
 
 Some Litecoin pools accept a plain LTC address as the username. Others,
-including litecoinpool.org, prefer a free account name. Either works here:
+including litecoinpool.org, require an account name plus a worker:
 
 - https://www.litecoinpool.org/register (pools: `eu`, `us`, `us2`)
 - https://www.mining-dutch.nl/ (pool: `www.mining-dutch.nl:3421`)
+
+litecoinpool.org wants the username as `account.worker` and the worker password
+as the Stratum password. Its defaults are worker `1` and password `1`. The page
+builds `account.worker` from the address/account and Worker name fields. Never
+use your account login password as a worker password.
 
 On https://comradeonboard.github.io/ltcminer/ the relay is already built in
 (`wss://ltcminer.comradeonboard.workers.dev/ws`), so there is no URL to copy and
@@ -166,6 +171,8 @@ no server to start. Just:
 - **LTC receiving address or pool account**: your address, or the account name
   the pool issued.
 - **Pool**: `eu.litecoinpool.org:3333` or another entry from the list.
+- **Worker name**: `1` unless you created a named worker.
+- **Worker password**: `1` unless you set one on the pool site.
 
 Press **Start mining**. The log shows `subscribed`, `authorized as ...`, and
 eventually `share accepted` or `share rejected`.

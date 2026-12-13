@@ -699,6 +699,8 @@ function relayUrl() {
 
 function poolConfig() {
   const account = $('#address').value.trim();
+  const worker = $('#worker').value.trim();
+  const password = $('#password').value.trim() || '1';
   const poolName = $('#pool').value.trim() || 'eu.litecoinpool.org:3333';
 
   if (!account) {
@@ -706,9 +708,13 @@ function poolConfig() {
     return null;
   }
 
+  // litecoinpool.org wants "<account>.<worker>" and the worker password.
+  // Mining-Dutch ignores the suffix but accepts it, so the same form works.
+  const username = worker ? `${account}.${worker}` : account;
+
   const url = new URL(relayUrl());
   url.searchParams.set('pool', poolName);
-  return { url: url.toString(), username: account, password: 'x' };
+  return { url: url.toString(), username, password };
 }
 
 function saveSettings() {
@@ -716,6 +722,7 @@ function saveSettings() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       address: $('#address').value,
       pool: $('#pool').value,
+      worker: $('#worker').value,
       threads: $('#threads').value,
     }));
   } catch {}
@@ -727,6 +734,7 @@ function loadSettings() {
   if (s) {
     if (s.address) $('#address').value = s.address;
     if (s.pool) $('#pool').value = s.pool;
+    if (s.worker) $('#worker').value = s.worker;
     if (s.threads) {
       const n = Math.max(1, Math.min(8, Number(s.threads) || state.threadCount));
       $('#threads').value = n;
@@ -758,7 +766,7 @@ function init() {
     }
   });
 
-  for (const id of ['address', 'pool']) {
+  for (const id of ['address', 'pool', 'worker']) {
     $('#' + id).addEventListener('change', saveSettings);
   }
 

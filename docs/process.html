@@ -114,7 +114,7 @@
         <li><code>curl https://ltcminer.YOUR-SUBDOMAIN.workers.dev/healthz</code> returns <code>ok</code>.</li>
         <li>A WebSocket upgrade against <code>/ws?pool=eu.litecoinpool.org:3333</code> returns <code>101</code> and then Stratum lines.</li>
         <li>A <code>502</code> means the Worker cannot reach the pool, not that the page is broken.</li>
-        <li>On the page, paste a receiving address and press <b>Start mining</b>. No relay URL is needed. The log shows <code>subscribed</code>, <code>authorized</code>, and eventually <code>share accepted</code>. Rejections are shown verbatim.</li>
+        <li>On the page, paste a receiving address and press <b>Start mining</b>. No relay URL is needed. litecoinpool.org also needs a worker name and worker password (defaults <code>1</code> / <code>1</code>); the page sends them as <code>account.worker</code>. The log shows <code>subscribed</code>, <code>authorized</code>, and eventually <code>share accepted</code>. Rejections are shown verbatim.</li>
       </ol>
       <p class="fine">
         A phone may run for a long time without a share. That is expected at this hashrate.

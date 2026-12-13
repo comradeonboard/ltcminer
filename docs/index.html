@@ -81,6 +81,14 @@
             <option value="www.mining-dutch.nl:3421">Mining-Dutch · scrypt</option>
           </datalist>
         </label>
+        <label>
+          <span>Worker name</span>
+          <input id="worker" type="text" value="1" maxlength="24" spellcheck="false">
+        </label>
+        <label>
+          <span>Worker password</span>
+          <input id="password" type="text" value="1" maxlength="64" spellcheck="false">
+        </label>
       </form>
 
       <p class="note danger">
@@ -93,8 +101,14 @@
         There is no server to set up and no WebSocket link to copy.
       </p>
       <p class="note">
-        Some pools, including litecoinpool.org, may want a free account name instead of a bare address. If yours
-        does, paste the account name here. Mining-Dutch also accepts addresses on some setups.
+        litecoinpool.org expects <b>account.worker</b> as the username and the worker
+        password, so those two fields are sent as-is. Its defaults are worker
+        <code>1</code> and password <code>1</code>. Never use your account password
+        as a worker password.
+      </p>
+      <p class="note">
+        Mining-Dutch usually accepts a bare address as the username and ignores the
+        worker suffix; leave worker <code>1</code>, password <code>x</code>.
       </p>
     </section>
 
