@@ -68,8 +68,8 @@
 
       <form id="pool-form" class="pool-form" autocomplete="off">
         <label class="wide">
-          <span>Relay WebSocket URL</span>
-          <input id="relay" type="url" placeholder="wss://ltcminer.YOUR-SUBDOMAIN.workers.dev/ws" spellcheck="false">
+          <span>LTC receiving address or pool account</span>
+          <input id="address" type="text" placeholder="paste your ltc1… address or pool account name" spellcheck="false">
         </label>
         <label>
           <span>Pool</span>
@@ -81,18 +81,6 @@
             <option value="www.mining-dutch.nl:3421">Mining-Dutch · scrypt</option>
           </datalist>
         </label>
-        <label>
-          <span>Pool account / LTC address</span>
-          <input id="address" type="text" placeholder="account name or ltc1…" spellcheck="false">
-        </label>
-        <label>
-          <span>Worker name</span>
-          <input id="worker" type="text" value="phone" maxlength="24" spellcheck="false">
-        </label>
-        <label>
-          <span>Pool password</span>
-          <input id="password" type="text" value="x" maxlength="64" spellcheck="false">
-        </label>
       </form>
 
       <p class="note danger">
@@ -101,12 +89,12 @@
         you own and with the owner's consent.
       </p>
       <p class="note">
-        Litecoin pools usually want an account name and worker, not just an address. litecoinpool.org lets you
-        create a free account; Mining-Dutch does too. Both are in the pool list.
+        The relay is already running on Cloudflare. Paste your address and press <b>Start mining</b>.
+        There is no server to set up and no WebSocket link to copy.
       </p>
       <p class="note">
-        No relay yet? The repo's README has a 5-minute Cloudflare setup. Browsers cannot open Stratum (TCP) sockets
-        by themselves.
+        Some pools, including litecoinpool.org, may want a free account name instead of a bare address. If yours
+        does, paste the account name here. Mining-Dutch also accepts addresses on some setups.
       </p>
     </section>
 

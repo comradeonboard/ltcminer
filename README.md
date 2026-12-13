@@ -9,6 +9,7 @@ phone computed.
 
 - Live site: https://comradeonboard.github.io/ltcminer/
 - Process notes page: https://comradeonboard.github.io/ltcminer/process.html
+- Relay (Cloudflare Worker): https://ltcminer.comradeonboard.workers.dev
 
 ## What this is, and what it is not
 
@@ -152,25 +153,26 @@ local Node or Wrangler install.
 
 ### Get a pool account
 
-Litecoin pools generally want an account name and a worker, not just an
-address. Create a free account first:
+Some Litecoin pools accept a plain LTC address as the username. Others,
+including litecoinpool.org, prefer a free account name. Either works here:
 
 - https://www.litecoinpool.org/register (pools: `eu`, `us`, `us2`)
 - https://www.mining-dutch.nl/ (pool: `www.mining-dutch.nl:3421`)
 
-Then configure the page:
+On https://comradeonboard.github.io/ltcminer/ the relay is already built in
+(`wss://ltcminer.comradeonboard.workers.dev/ws`), so there is no URL to copy and
+no server to start. Just:
 
-- **Relay WebSocket URL**: `wss://ltcminer.YOUR-SUBDOMAIN.workers.dev/ws`
-- **Pool**: `eu.litecoinpool.org:3333` or another entry from the list
-- **Pool account / LTC address**: your pool account name
-- **Worker name**: the worker you created, for example `phone`
-- **Pool password**: the worker password, or `x` where the pool ignores it
+- **LTC receiving address or pool account**: your address, or the account name
+  the pool issued.
+- **Pool**: `eu.litecoinpool.org:3333` or another entry from the list.
 
 Press **Start mining**. The log shows `subscribed`, `authorized as ...`, and
 eventually `share accepted` or `share rejected`.
 
-On the Worker URL itself the page detects the same origin and configures the
-relay automatically.
+Forking the repo? Change `RELAY_URL` near the "Pool settings" block in
+`docs/app.js` to your own Worker URL. When the page is served by the Worker
+itself, it uses the same origin automatically.
 
 ## GitHub Pages
 

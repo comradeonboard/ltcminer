@@ -682,41 +682,39 @@ function updateRate() {
 /* Pool settings                                                       */
 /* ------------------------------------------------------------------ */
 
-function sameOriginRelay() {
-  const host = location.hostname;
-  if (!/\.workers\.dev$/i.test(host)) return '';
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${location.host}/ws`;
+/*
+ * The relay Worker is already deployed for this site, so there is no URL for
+ * the user to copy. If the page is served by the Worker itself, use the same
+ * origin; otherwise use the published Worker endpoint.
+ */
+const RELAY_URL = 'wss://ltcminer.comradeonboard.workers.dev/ws';
+
+function relayUrl() {
+  if (/\.workers\.dev$/i.test(location.hostname)) {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${location.host}/ws`;
+  }
+  return RELAY_URL;
 }
 
 function poolConfig() {
-  const relay = $('#relay').value.trim();
   const account = $('#address').value.trim();
-  const worker = $('#worker').value.trim() || 'phone';
-  const password = $('#password').value.trim() || 'x';
   const poolName = $('#pool').value.trim() || 'eu.litecoinpool.org:3333';
 
-  if (!/^wss?:\/\/.+/i.test(relay)) {
-    log('set a valid relay WebSocket URL (wss://…)', 'err');
-    return null;
-  }
   if (!account) {
-    log('set your pool account name or LTC address', 'err');
+    log('paste your LTC receiving address or pool account name to start', 'err');
     return null;
   }
 
-  const url = new URL(relay);
+  const url = new URL(relayUrl());
   url.searchParams.set('pool', poolName);
-  return { url: url.toString(), username: `${account}.${worker}`, password };
+  return { url: url.toString(), username: account, password: 'x' };
 }
 
 function saveSettings() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      relay: $('#relay').value,
       address: $('#address').value,
-      worker: $('#worker').value,
-      password: $('#password').value,
       pool: $('#pool').value,
       threads: $('#threads').value,
     }));
@@ -727,20 +725,13 @@ function loadSettings() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch {}
   if (s) {
-    if (s.relay) $('#relay').value = s.relay;
     if (s.address) $('#address').value = s.address;
-    if (s.worker) $('#worker').value = s.worker;
-    if (s.password) $('#password').value = s.password;
     if (s.pool) $('#pool').value = s.pool;
     if (s.threads) {
       const n = Math.max(1, Math.min(8, Number(s.threads) || state.threadCount));
       $('#threads').value = n;
       state.threadCount = n;
     }
-  }
-  if (!$('#relay').value) {
-    const local = sameOriginRelay();
-    if (local) $('#relay').value = local;
   }
 }
 
@@ -767,7 +758,7 @@ function init() {
     }
   });
 
-  for (const id of ['relay', 'address', 'worker', 'password', 'pool']) {
+  for (const id of ['address', 'pool']) {
     $('#' + id).addEventListener('change', saveSettings);
   }
 
@@ -786,12 +777,7 @@ function init() {
   setInterval(renderHeader, 500);
 
   log(`ready · ${COIN} scrypt · real pool mode only`, 'info');
-  if (location.protocol === 'https:' && !$('#relay').value) {
-    log('no relay configured - add your Cloudflare Worker URL to start', 'warn');
-  }
-  if (sameOriginRelay() && $('#relay').value === sameOriginRelay()) {
-    log('running on the Worker itself - relay is same-origin', 'ok');
-  }
+  log(`relay ready at ${relayUrl()}`, 'ok');
 }
 
 init();
