@@ -666,6 +666,405 @@ function renderControls() {
   btn.classList.toggle('stop', state.running);
 }
 
+/* ------------------------------------------------------------------ */
+/* Live market, expected earnings, withdrawal planner                  */
+/* ------------------------------------------------------------------ */
+
+const LTC_API = 'https://www.litecoinpool.org/api';
+const LTC_BLOCK_REWARD = 6.25;
+const PLAN_KEY = 'ltcminer.plan.v1';
+
+const market = {
+  data: null,
+  fetchedAt: 0,
+  error: '',
+};
+
+function fmtHashRate(hps) {
+  if (!isFinite(hps) || hps <= 0) return '0 H/s';
+  const units = [
+    [1e15, 'PH/s'],
+    [1e12, 'TH/s'],
+    [1e9, 'GH/s'],
+    [1e6, 'MH/s'],
+    [1e3, 'kH/s'],
+    [1, 'H/s'],
+  ];
+  for (const [scale, unit] of units) {
+    if (hps >= scale) return `${(hps / scale).toFixed(2)} ${unit}`;
+  }
+  return `${hps.toFixed(1)} H/s`;
+}
+
+function fmtLtcAmount(n) {
+  if (!isFinite(n)) return '-';
+  if (n === 0) return '0';
+  const abs = Math.abs(n);
+  if (abs < 1e-6) return n.toExponential(2);
+  if (abs < 1) return n.toFixed(8);
+  return n.toFixed(4);
+}
+
+function fmtUsdAmount(n) {
+  if (!isFinite(n)) return '-';
+  if (n === 0) return '$0.00';
+  if (Math.abs(n) < 0.01) return '< $0.01';
+  return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtPct(n) {
+  if (!isFinite(n)) return '-';
+  if (n === 0) return '0%';
+  if (Math.abs(n) < 0.0001) return n.toExponential(2) + '%';
+  return n.toFixed(4) + '%';
+}
+
+async function refreshMarket() {
+  const stamp = $('#market-updated');
+  try {
+    const res = await fetch(LTC_API, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    market.data = data;
+    market.fetchedAt = Date.now();
+    market.error = '';
+    renderMarket();
+    renderEarnings();
+  } catch (err) {
+    market.error = err.message || 'fetch failed';
+    if (stamp) stamp.textContent = 'unavailable, retrying…';
+  }
+}
+
+function renderMarket() {
+  const d = market.data;
+  if (!d) return;
+  const pool = d.pool || {};
+  const net = d.network || {};
+  const mkt = d.market || {};
+  const netH = Number(net.hash_rate) * 1000;
+  const poolH = Number(pool.hash_rate) * 1000;
+
+  $('#m-price').textContent = mkt.ltc_usd
+    ? '$' + Number(mkt.ltc_usd).toLocaleString('en-US', { maximumFractionDigits: 2 })
+    : '-';
+  $('#m-network').textContent = fmtHashRate(netH);
+  $('#m-pool').textContent = fmtHashRate(poolH);
+  $('#m-diff').textContent = net.difficulty ? fmtDiff(Number(net.difficulty)) : '-';
+  $('#m-block').textContent = net.block_number ? fmtInt(Number(net.block_number)) : '-';
+  $('#m-blocktime').textContent = net.time_per_block ? fmtInt(Number(net.time_per_block)) + ' s' : '-';
+  $('#m-users').textContent = pool.active_users ? fmtInt(Number(pool.active_users)) : '-';
+  $('#m-workers').textContent = pool.active_workers ? fmtInt(Number(pool.active_workers)) : '-';
+
+  const stamp = $('#market-updated');
+  if (stamp) {
+    stamp.textContent = 'updated ' + new Date(market.fetchedAt).toLocaleTimeString('en-GB', { hour12: false });
+  }
+}
+
+function renderEarnings() {
+  const rateInput = $('#calc-rate');
+  if (!rateInput) return;
+  const unit = Number($('#calc-unit').value) || 1;
+  const hps = Math.max(0, Number(rateInput.value) || 0) * unit;
+  const d = market.data;
+  const net = d && d.network ? d.network : null;
+  const price = d && d.market ? Number(d.market.ltc_usd) || 0 : 0;
+
+  if (!net || !net.hash_rate || !net.time_per_block || hps <= 0) {
+    for (const id of ['calc-ltc-day', 'calc-usd-day', 'calc-ltc-month', 'calc-share']) {
+      $('#' + id).textContent = '-';
+    }
+    return;
+  }
+
+  const networkH = Number(net.hash_rate) * 1000;
+  const blockTime = Number(net.time_per_block) || 150;
+  const blocksPerDay = 86400 / blockTime;
+  const dailyLtc = (hps / networkH) * LTC_BLOCK_REWARD * blocksPerDay;
+  const monthlyLtc = dailyLtc * 30.4375;
+  const dailyUsd = dailyLtc * price;
+  const share = (hps / networkH) * 100;
+
+  $('#calc-ltc-day').textContent = fmtLtcAmount(dailyLtc);
+  $('#calc-usd-day').textContent = fmtUsdAmount(dailyUsd);
+  $('#calc-ltc-month').textContent = fmtLtcAmount(monthlyLtc);
+  $('#calc-share').textContent = fmtPct(share);
+}
+
+function setCalcRate(hps) {
+  if (!isFinite(hps) || hps <= 0) return false;
+  const units = [
+    [1e15, '1000000000000000'],
+    [1e12, '1000000000000'],
+    [1e9, '1000000000'],
+    [1e6, '1000000'],
+    [1e3, '1000'],
+    [1, '1'],
+  ];
+  for (const [scale, value] of units) {
+    if (hps >= scale) {
+      $('#calc-rate').value = (hps / scale).toFixed(2);
+      $('#calc-unit').value = value;
+      renderEarnings();
+      return true;
+    }
+  }
+  return false;
+}
+
+const plan = {
+  b0: 0,
+  current: 0,
+  withdrawPct: 50,
+  floorPct: 10,
+  ceilingPct: 30,
+  state: 'idle',
+  log: [],
+};
+
+function clamp(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
+}
+
+function planNumbers() {
+  return {
+    b0: Math.max(0, Number($('#plan-b0').value) || 0),
+    current: Math.max(0, Number($('#plan-current').value) || 0),
+    withdrawPct: clamp(Number($('#plan-withdraw').value) || 50, 1, 100),
+    floorPct: clamp(Number($('#plan-floor').value) || 10, 1, 99),
+    ceilingPct: clamp(Number($('#plan-ceiling').value) || 30, 1, 100),
+  };
+}
+
+function syncPlanFromInputs() {
+  const n = planNumbers();
+  plan.b0 = n.b0;
+  plan.current = n.current;
+  plan.withdrawPct = n.withdrawPct;
+  plan.floorPct = n.floorPct;
+  plan.ceilingPct = n.ceilingPct;
+}
+
+function evaluatePlan() {
+  if (!(plan.b0 > 0)) {
+    plan.state = 'idle';
+    return { action: 'idle', amount: 0 };
+  }
+
+  const floor = plan.b0 * (plan.floorPct / 100);
+  const ceiling = plan.b0 * (plan.ceilingPct / 100);
+  if (plan.state === 'idle') plan.state = 'armed';
+
+  if (plan.state === 'paused') {
+    if (plan.current >= ceiling) {
+      plan.state = 'armed';
+      return { action: 'withdraw', amount: plan.current * (plan.withdrawPct / 100), resumed: true };
+    }
+    return { action: 'wait', amount: 0, target: ceiling };
+  }
+
+  if (plan.current <= floor) {
+    plan.state = 'paused';
+    return { action: 'pause', amount: 0, target: ceiling };
+  }
+
+  return { action: 'withdraw', amount: plan.current * (plan.withdrawPct / 100) };
+}
+
+function trimNum(n) {
+  if (!isFinite(n)) return '0';
+  return String(Number(n.toFixed(8)));
+}
+
+function renderPlan() {
+  const status = $('#plan-status');
+  if (!status) return;
+  evaluatePlan();
+  status.className = 'stat ' + plan.state;
+
+  const floor = plan.b0 * (plan.floorPct / 100);
+  const ceiling = plan.b0 * (plan.ceilingPct / 100);
+
+  if (plan.state === 'idle') {
+    status.textContent = 'idle';
+    $('#plan-message').textContent = 'Enter your current balance, then press Start plan.';
+  } else if (plan.state === 'paused') {
+    status.textContent = 'PAUSED';
+    $('#plan-message').textContent =
+      `Balance ${fmtLtcAmount(plan.current)} is at or below the pause floor ${fmtLtcAmount(floor)}. ` +
+      `Wait until it reaches ${fmtLtcAmount(ceiling)} before withdrawing again.`;
+  } else {
+    status.textContent = 'WITHDRAW NOW';
+    const amount = plan.current * (plan.withdrawPct / 100);
+    $('#plan-message').textContent =
+      `Balance ${fmtLtcAmount(plan.current)} is above the pause floor ${fmtLtcAmount(floor)}. ` +
+      `Withdraw ${plan.withdrawPct}% = ${fmtLtcAmount(amount)}, then press Record withdrawal.`;
+  }
+
+  if (document.activeElement !== $('#plan-b0')) $('#plan-b0').value = trimNum(plan.b0);
+  if (document.activeElement !== $('#plan-current')) $('#plan-current').value = trimNum(plan.current);
+  if (document.activeElement !== $('#plan-withdraw')) $('#plan-withdraw').value = String(plan.withdrawPct);
+  if (document.activeElement !== $('#plan-floor')) $('#plan-floor').value = String(plan.floorPct);
+  if (document.activeElement !== $('#plan-ceiling')) $('#plan-ceiling').value = String(plan.ceilingPct);
+
+  renderPlanLog();
+}
+
+function renderPlanLog() {
+  const box = $('#plan-log');
+  if (!box) return;
+  if (!plan.log.length) {
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = plan.log.map((e) => {
+    const when = new Date(e.t).toLocaleTimeString('en-GB', { hour12: false });
+    if (e.type === 'wd') {
+      return `<div class="entry wd"><span class="when">${when}</span><span>withdrew ${fmtLtcAmount(e.amount)} · ${fmtLtcAmount(e.before)} to ${fmtLtcAmount(e.after)}</span></div>`;
+    }
+    if (e.type === 'pause') {
+      return `<div class="entry pause"><span class="when">${when}</span><span>paused · ${escapeHtml(e.note || '')}</span></div>`;
+    }
+    if (e.type === 'resume') {
+      return `<div class="entry resume"><span class="when">${when}</span><span>resumed · ${escapeHtml(e.note || '')}</span></div>`;
+    }
+    return '';
+  }).join('');
+}
+
+function savePlan() {
+  try {
+    localStorage.setItem(PLAN_KEY, JSON.stringify({
+      b0: plan.b0,
+      current: plan.current,
+      withdrawPct: plan.withdrawPct,
+      floorPct: plan.floorPct,
+      ceilingPct: plan.ceilingPct,
+      state: plan.state,
+      log: plan.log.slice(0, 30),
+    }));
+  } catch {}
+}
+
+function loadPlan() {
+  try {
+    const s = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null');
+    if (!s) return;
+    plan.b0 = Number(s.b0) || 0;
+    plan.current = Number(s.current) || 0;
+    plan.withdrawPct = Number(s.withdrawPct) || 50;
+    plan.floorPct = Number(s.floorPct) || 10;
+    plan.ceilingPct = Number(s.ceilingPct) || 30;
+    plan.state = ['idle', 'armed', 'paused'].includes(s.state) ? s.state : 'idle';
+    plan.log = Array.isArray(s.log) ? s.log.slice(0, 30) : [];
+  } catch {}
+}
+
+function startPlan() {
+  syncPlanFromInputs();
+  if (!(plan.current > 0)) {
+    $('#plan-message').textContent = 'Enter a current balance greater than zero first.';
+    return;
+  }
+  plan.b0 = plan.current;
+  plan.state = 'armed';
+  plan.log = [];
+  evaluatePlan();
+  savePlan();
+  renderPlan();
+  log(`planner: started at ${fmtLtcAmount(plan.b0)} LTC`, 'info');
+}
+
+function updatePlan() {
+  syncPlanFromInputs();
+  const before = plan.state;
+  evaluatePlan();
+  if (before === 'paused' && plan.state === 'armed') {
+    plan.log.unshift({
+      t: Date.now(),
+      type: 'resume',
+      note: `balance ${fmtLtcAmount(plan.current)} reached ${fmtLtcAmount(plan.b0 * (plan.ceilingPct / 100))}`,
+    });
+    plan.log = plan.log.slice(0, 30);
+  }
+  savePlan();
+  renderPlan();
+}
+
+function recordWithdrawal() {
+  syncPlanFromInputs();
+  if (!(plan.b0 > 0)) {
+    $('#plan-message').textContent = 'Press Start plan first.';
+    return;
+  }
+  const action = evaluatePlan().action;
+  if (action !== 'withdraw') {
+    renderPlan();
+    return;
+  }
+  const before = plan.current;
+  const amount = before * (plan.withdrawPct / 100);
+  const after = before - amount;
+  plan.current = after;
+  plan.log.unshift({ t: Date.now(), type: 'wd', amount, before, after });
+  plan.log = plan.log.slice(0, 30);
+  evaluatePlan();
+  if (plan.state === 'paused') {
+    plan.log.unshift({
+      t: Date.now(),
+      type: 'pause',
+      note: `balance ${fmtLtcAmount(after)} at or below ${fmtLtcAmount(plan.b0 * (plan.floorPct / 100))}`,
+    });
+    plan.log = plan.log.slice(0, 30);
+  }
+  savePlan();
+  renderPlan();
+  log(`planner: withdrew ${fmtLtcAmount(amount)} LTC, balance ${fmtLtcAmount(after)}`, 'info');
+}
+
+function resetPlan() {
+  plan.b0 = 0;
+  plan.current = 0;
+  plan.state = 'idle';
+  plan.log = [];
+  savePlan();
+  renderPlan();
+  $('#plan-message').textContent = 'Reset. Enter a balance and press Start plan.';
+}
+
+function setupMarket() {
+  refreshMarket();
+  setInterval(refreshMarket, 60000);
+
+  $('#calc-rate').addEventListener('input', renderEarnings);
+  $('#calc-unit').addEventListener('change', renderEarnings);
+  $('#calc-use-miner').addEventListener('click', () => {
+    const ok = setCalcRate(state.rate);
+    if (!ok) {
+      $('#calc-rate').value = '1';
+      $('#calc-unit').value = '1000';
+      renderEarnings();
+      log('start the miner first, or type a hashrate by hand', 'warn');
+    }
+  });
+  renderEarnings();
+}
+
+function setupPlan() {
+  loadPlan();
+  for (const id of ['plan-b0', 'plan-current', 'plan-withdraw', 'plan-floor', 'plan-ceiling']) {
+    $('#' + id).addEventListener('change', () => {
+      updatePlan();
+    });
+  }
+  $('#plan-start').addEventListener('click', startPlan);
+  $('#plan-record').addEventListener('click', recordWithdrawal);
+  $('#plan-update').addEventListener('click', updatePlan);
+  $('#plan-reset').addEventListener('click', resetPlan);
+  renderPlan();
+}
+
 function updateRate() {
   const s = state.samples;
   if (s.length < 2) return;
@@ -780,6 +1179,8 @@ function init() {
   renderStats();
   renderShares();
   renderControls();
+  setupMarket();
+  setupPlan();
 
   setInterval(() => { updateRate(); renderStats(); }, 250);
   setInterval(renderHeader, 500);

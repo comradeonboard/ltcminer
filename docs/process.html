@@ -52,6 +52,16 @@
     </section>
 
     <section class="panel explain">
+      <h2>Live stats and the withdrawal planner</h2>
+      <ol class="steps">
+        <li><b>Live network panel.</b> The page fetches <code>https://www.litecoinpool.org/api</code> directly from the browser. That endpoint is public and sends <code>Access-Control-Allow-Origin: *</code>. No account and no key are used.</li>
+        <li><b>Expected earnings.</b> Uses <code>(hashrate / network hashrate) * 6.25 LTC * blocks per day</code>. It ignores pool fees, orphans, electricity, and hardware cost. A phone CPU is effectively zero.</li>
+        <li><b>Withdrawal planner.</b> Manual only. It stores your own numbers in <code>localStorage</code> and applies: withdraw 50%, pause at 10% of the starting balance, resume at 30%. It cannot move funds and never connects to an account.</li>
+        <li><b>No cloud mining.</b> The site does not sell hashrate or custody funds. A real cloud-mining layer is Phase 2 and needs a funded hashrate source plus an official provider API.</li>
+      </ol>
+    </section>
+
+    <section class="panel explain">
       <h2>The two hashes</h2>
       <ol class="steps">
         <li><b>Block id.</b> <code>SHA256d(header)</code>. This is what explorers show and what the next block links to.</li>

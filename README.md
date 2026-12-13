@@ -23,6 +23,10 @@ gigahashes. The expected payout is effectively zero, and it is far below the
 cost of the electricity. Run it because you want to understand and watch real
 mining, not because it will pay.
 
+**Is not:** cloud mining. The site does not sell hashrate, custody funds, or
+promise a growing balance. The live stats and withdrawal planner are read-only
+tools. There is no account API and no wallet on this site.
+
 Only run this on hardware you own, with the owner's consent. Mining on other
 people's devices without permission is abuse.
 
@@ -112,6 +116,31 @@ assets, so the Worker URL can serve the page and relay at once.
 4. **Compare and submit.** Below the pool share target, the nonce is sent as 8
    hex characters, big-endian, with `mining.submit`. The pool replies with
    `true` (accepted) or an error, which the page shows.
+
+## Live stats, earnings, and the withdrawal planner
+
+The LTC page has three read-only tools. None of them uses an account, an API key,
+or a wallet.
+
+- **Live Litecoin network** reads the free public API at
+  `https://www.litecoinpool.org/api` directly from the browser (CORS is `*`).
+  It shows LTC price, network hashrate, pool hashrate, difficulty, block height,
+  block time, and pool users/workers. It refreshes every 60 seconds while the
+  page is open.
+- **Expected earnings** applies the real formula:
+  `(hashrate / network hashrate) * 6.25 LTC * (86400 / block time)`. It ignores
+  pool fees, orphan blocks, electricity, and hardware cost. A phone CPU is
+  thousands of times too slow, so the result is effectively zero. The
+  **Use my miner rate** button fills the field with the measured rate.
+- **Withdrawal planner** is manual and never connects to an exchange, pool, or
+  cloud-mining account. It stores only your own numbers in `localStorage` and
+  applies the rule: withdraw 50% of the current balance, pause when the balance
+  is at or below 10% of the starting balance, and resume when it reaches 30%.
+  Press **Record withdrawal** after you actually withdraw on the source site.
+
+The planner is not custody, not an API, and not a promise of earnings. It cannot
+move funds. If a cloud-mining account offers an official withdrawal API, that is
+a separate Phase 2 integration and requires that provider's written permission.
 
 ## Deploy the relay to Cloudflare
 

@@ -112,6 +112,165 @@
       </p>
     </section>
 
+    <section class="panel" id="market-panel">
+      <div class="panel-head">
+        <h2>Live Litecoin network</h2>
+        <span class="small" id="market-updated">loading…</span>
+      </div>
+
+      <div class="grid4">
+        <div class="cell">
+          <div class="label">LTC price</div>
+          <div class="stat" id="m-price">-</div>
+        </div>
+        <div class="cell">
+          <div class="label">Network hashrate</div>
+          <div class="stat" id="m-network">-</div>
+        </div>
+        <div class="cell">
+          <div class="label">Pool hashrate</div>
+          <div class="stat" id="m-pool">-</div>
+        </div>
+        <div class="cell">
+          <div class="label">Difficulty</div>
+          <div class="stat mono" id="m-diff">-</div>
+        </div>
+      </div>
+
+      <div class="grid4 mt">
+        <div class="cell">
+          <div class="label">Block height</div>
+          <div class="stat mono" id="m-block">-</div>
+        </div>
+        <div class="cell">
+          <div class="label">Block time</div>
+          <div class="stat" id="m-blocktime">-</div>
+        </div>
+        <div class="cell">
+          <div class="label">Pool miners</div>
+          <div class="stat" id="m-users">-</div>
+        </div>
+        <div class="cell">
+          <div class="label">Pool workers</div>
+          <div class="stat" id="m-workers">-</div>
+        </div>
+      </div>
+
+      <p class="fine">
+        Source: the free public API at litecoinpool.org. No account and no key are used.
+        It refreshes every 60 seconds while this page is open.
+      </p>
+    </section>
+
+    <section class="panel" id="earnings-panel">
+      <div class="panel-head">
+        <h2>Expected earnings</h2>
+        <span class="small">honest math, not a promise</span>
+      </div>
+
+      <div class="calc-row">
+        <label class="calc-field">
+          <span>Hashrate</span>
+          <input id="calc-rate" type="number" min="0" step="any" value="1" inputmode="decimal">
+        </label>
+        <label class="calc-field">
+          <span>Unit</span>
+          <select id="calc-unit">
+            <option value="1">H/s</option>
+            <option value="1000">kH/s</option>
+            <option value="1000000">MH/s</option>
+            <option value="1000000000">GH/s</option>
+            <option value="1000000000000">TH/s</option>
+            <option value="1000000000000000">PH/s</option>
+          </select>
+        </label>
+        <button id="calc-use-miner" class="ghost" type="button">Use my miner rate</button>
+      </div>
+
+      <div class="grid4 mt">
+        <div class="cell">
+          <div class="label">LTC per day</div>
+          <div class="stat mono" id="calc-ltc-day">-</div>
+        </div>
+        <div class="cell">
+          <div class="label">USD per day</div>
+          <div class="stat mono" id="calc-usd-day">-</div>
+        </div>
+        <div class="cell">
+          <div class="label">LTC per month</div>
+          <div class="stat mono" id="calc-ltc-month">-</div>
+        </div>
+        <div class="cell">
+          <div class="label">Share of network</div>
+          <div class="stat mono" id="calc-share">-</div>
+        </div>
+      </div>
+
+      <p class="note danger">
+        Formula: (your hashrate / network hashrate) x 6.25 LTC x blocks per day.
+        It ignores pool fees, orphan blocks, electricity, and hardware cost. A phone
+        CPU is not competitive with Litecoin ASICs, so the result rounds to zero.
+      </p>
+    </section>
+
+    <section class="panel" id="plan-panel">
+      <div class="panel-head">
+        <h2>Withdrawal planner</h2>
+        <span class="small">manual · no API · no custody</span>
+      </div>
+
+      <p class="fine">
+        This planner never connects to a cloud-mining account and never holds funds.
+        Copy the balance from the dashboard you already use. It applies your rule:
+        withdraw 50 percent, pause at 10 percent of the starting balance, and resume
+        when the balance is back at 30 percent.
+      </p>
+
+      <div class="grid4">
+        <label class="cell calc-field">
+          <span>Starting balance</span>
+          <input id="plan-b0" type="number" min="0" step="any" value="0" inputmode="decimal">
+        </label>
+        <label class="cell calc-field">
+          <span>Current balance</span>
+          <input id="plan-current" type="number" min="0" step="any" value="0" inputmode="decimal">
+        </label>
+        <label class="cell calc-field">
+          <span>Withdraw %</span>
+          <input id="plan-withdraw" type="number" min="1" max="100" step="1" value="50" inputmode="numeric">
+        </label>
+        <div class="cell">
+          <div class="label">Status</div>
+          <div class="stat" id="plan-status">idle</div>
+        </div>
+      </div>
+
+      <div class="grid4 mt">
+        <label class="cell calc-field">
+          <span>Pause at % of starting</span>
+          <input id="plan-floor" type="number" min="1" max="100" step="1" value="10" inputmode="numeric">
+        </label>
+        <label class="cell calc-field">
+          <span>Resume at % of starting</span>
+          <input id="plan-ceiling" type="number" min="1" max="100" step="1" value="30" inputmode="numeric">
+        </label>
+      </div>
+
+      <div class="plan-actions">
+        <button id="plan-start" class="primary" type="button">Start plan</button>
+        <button id="plan-record" class="ghost" type="button">Record withdrawal</button>
+        <button id="plan-update" class="ghost" type="button">Update balance</button>
+        <button id="plan-reset" class="ghost" type="button">Reset</button>
+      </div>
+
+      <p class="note" id="plan-message">
+        Enter your current balance, then press Start plan. After each withdrawal you
+        make on the source site, press Record withdrawal.
+      </p>
+
+      <div class="plan-log" id="plan-log"></div>
+    </section>
+
     <section class="panel header-panel">
       <div class="panel-head">
         <h2>Block header</h2>

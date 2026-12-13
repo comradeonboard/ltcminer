@@ -669,3 +669,99 @@ body.ltc .bar-fill {
   background: linear-gradient(90deg, #4d7ee8, #9dbcff);
   box-shadow: 0 0 14px rgba(93, 140, 240, 0.5);
 }
+
+/* ---------------- live stats, calculator, planner ---------------- */
+
+.mt { margin-top: 10px; }
+
+.calc-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.calc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.calc-field > span {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.calc-field input,
+.calc-field select,
+.calc-row input,
+.calc-row select {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 9px 11px;
+  outline: none;
+}
+
+.calc-field input:focus,
+.calc-field select:focus,
+.calc-row input:focus,
+.calc-row select:focus {
+  border-color: rgba(93, 140, 240, 0.65);
+  box-shadow: 0 0 0 3px rgba(93, 140, 240, 0.12);
+}
+
+.calc-row .calc-field { flex: 1 1 150px; }
+.calc-row .calc-field:nth-child(2) { flex: 0 1 120px; }
+
+.plan-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.plan-actions button { flex: 0 0 auto; }
+
+#plan-status.armed { color: var(--green); }
+#plan-status.paused { color: var(--btc); }
+#plan-status.idle { color: var(--muted); }
+
+.plan-log {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.plan-log .entry {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.plan-log .entry .when { color: var(--dim); white-space: nowrap; }
+.plan-log .entry.wd { border-left: 2px solid var(--green); }
+.plan-log .entry.pause { border-left: 2px solid var(--btc); }
+.plan-log .entry.resume { border-left: 2px solid var(--blue); }
+
+#market-panel,
+#earnings-panel,
+#plan-panel { grid-column: 1 / -1; }
