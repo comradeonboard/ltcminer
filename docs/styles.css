@@ -853,8 +853,8 @@ body.locked footer { display: none; }
 .top { z-index: 10; }
 
 body:not(.locked) #lock-panel { display: none; }
-body:not(.locked) main > section:not(#lock-panel) { display: none; }
-body:not(.locked) main > section.is-active { display: block; grid-column: 1 / -1; }
+body:not(.locked) main > section:not(.is-active) { display: none; }
+body:not(.locked) main > section.is-active { grid-column: 1 / -1; }
 body.locked .menu-wrap { display: none; }
 
 .menu-wrap { position: relative; flex: 0 0 auto; }
