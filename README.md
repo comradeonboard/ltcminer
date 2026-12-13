@@ -168,15 +168,18 @@ a separate Phase 2 integration and requires that provider's written permission.
 4. In this repo: **Settings -> Secrets and variables -> Actions** and add:
    - `CLOUDFLARE_API_TOKEN`
    - `CLOUDFLARE_ACCOUNT_ID`
-5. Add the three Worker secrets once. These are not GitHub Actions secrets and
+5. Add the four Worker secrets once. These are not GitHub Actions secrets and
    are not in the repository:
    - `ADMIN_USER` = the admin username
    - `ADMIN_PASSWORD` = the admin password (a long random value is best)
    - `SESSION_SECRET` = 32 random bytes as hex
+   - `CF_API_TOKEN` = a Cloudflare token with Workers Scripts edit, used only
+     by `/auth/reset` to write a new `ADMIN_PASSWORD`
    With Wrangler:
-   `npx wrangler secret put ADMIN_USER`, then `ADMIN_PASSWORD`, then
-   `SESSION_SECRET`. If the secret is missing, login returns 503 and `/ws`
-   stays closed.
+   `npx wrangler secret put ADMIN_USER`, then `ADMIN_PASSWORD`,
+   `SESSION_SECRET`, and `CF_API_TOKEN`. The Worker also needs plain-text
+   `CF_ACCOUNT_ID` and `WORKER_NAME` bindings; both are in `wrangler.jsonc`.
+   If a secret is missing, login returns 503 and `/ws` stays closed.
 6. Run **Actions -> build-and-deploy -> Run workflow**. The test job must pass;
    the deploy job is skipped automatically when the token secret is empty.
 7. Check `https://ltcminer.YOUR-SUBDOMAIN.workers.dev/healthz`. It should
@@ -293,6 +296,25 @@ To rotate the admin password, update `ADMIN_PASSWORD` with
 `npx wrangler secret put ADMIN_PASSWORD` and in the local `.env`. Existing
 sessions stay valid until they expire. To invalidate every session immediately,
 also rotate `SESSION_SECRET`.
+
+### Reset the admin password from the page
+
+The lock screen has a **Reset password** button. It asks for the current
+password and a new one, then calls `POST /auth/reset`. The Worker checks the
+current password, rate limits failures, and writes the new value to the
+`ADMIN_PASSWORD` Worker secret through the Cloudflare API.
+
+`CF_API_TOKEN` must have Workers Scripts edit on this account. After a reset,
+allow a few seconds for the new secret to reach every Worker isolate, then sign
+in again. The local `.env` is not updated by the page, so update it yourself if
+you keep a copy.
+
+## Pages
+
+The site is one document with page URLs and a menu button: `#/miner`,
+`#/network`, `#/earnings`, `#/planner`, `#/header`, `#/shares`, `#/log`, and
+`#/about`. Switching pages shows a different section but does not stop mining
+or clear the log and shares.
 
 ## Verifying a deployment
 

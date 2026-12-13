@@ -8,6 +8,7 @@
   <meta name="theme-color" content="#0b0d10">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23345d9f'/%3E%3Ctext x='32' y='45' font-family='monospace' font-size='38' text-anchor='middle' fill='%23eaf1fb'%3E%C5%81%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./nav.js"></script>
   <script type="module" src="./app.js"></script>
 </head>
 <body class="ltc locked">
@@ -26,6 +27,23 @@
       <span id="status">idle</span>
     </div>
 
+    <div class="menu-wrap">
+      <button id="menu-btn" class="ghost menu-btn" type="button" aria-expanded="false" aria-controls="menu">
+        <span class="menu-glyph" aria-hidden="true">☰</span> Menu
+      </button>
+      <nav id="menu" class="menu hidden" aria-label="Sections">
+        <a href="#/miner" data-nav="miner">Miner</a>
+        <a href="#/network" data-nav="network">Network</a>
+        <a href="#/earnings" data-nav="earnings">Earnings</a>
+        <a href="#/planner" data-nav="planner">Planner</a>
+        <a href="#/header" data-nav="header">Block header</a>
+        <a href="#/shares" data-nav="shares">Shares</a>
+        <a href="#/log" data-nav="log">Log</a>
+        <a href="#/about" data-nav="about">How it works</a>
+        <a href="./process.html" target="_blank" rel="noopener">Process docs</a>
+      </nav>
+    </div>
+
     <button id="logout" class="ghost lock-btn hidden" type="button">Lock</button>
   </header>
 
@@ -33,10 +51,6 @@
     <section class="panel lock-panel" id="lock-panel">
       <div class="lock-icon" aria-hidden="true">🔒</div>
       <h1>Admin access</h1>
-      <p class="note">
-        This miner is private. Sign in with the admin account to unlock the relay.
-        The Cloudflare Worker checks the password and issues a short-lived session.
-      </p>
 
       <form id="login-form" class="login-form" autocomplete="off">
         <label>
@@ -51,11 +65,31 @@
       </form>
 
       <p class="note" id="login-message"></p>
-      <p class="fine">Password recovery: <a href="mailto:comradeonboard@gmail.com">comradeonboard@gmail.com</a></p>
+      <p class="fine"><button id="reset-btn" class="ghost reset-btn" type="button" aria-expanded="false">Reset password</button></p>
+      <div id="reset-box" class="reset-box hidden">
+        <form id="reset-form" class="login-form reset-form" autocomplete="off">
+          <label>
+            <span>Current password</span>
+            <input id="reset-current" type="password" maxlength="128" autocomplete="current-password">
+          </label>
+          <label>
+            <span>New password</span>
+            <input id="reset-new" type="password" maxlength="128" autocomplete="new-password">
+          </label>
+          <label>
+            <span>Confirm new password</span>
+            <input id="reset-confirm" type="password" maxlength="128" autocomplete="new-password">
+          </label>
+          <div class="reset-actions">
+            <button id="reset-submit" class="primary" type="submit">Change password</button>
+            <button id="reset-cancel" class="ghost" type="button">Cancel</button>
+          </div>
+        </form>
+      </div>
       <p class="fine">The password is never stored by this page. Only a short-lived session token is kept until you close the tab or press Lock.</p>
     </section>
 
-    <section class="panel hero ltc">
+    <section class="panel hero ltc" data-page="miner">
       <div class="hero-head">
         <div>
           <div class="label">Hashrate</div>
@@ -122,7 +156,7 @@
       </p>
     </section>
 
-    <section class="panel" id="market-panel">
+    <section class="panel" id="market-panel" data-page="network">
       <div class="panel-head">
         <h2>Live Litecoin network</h2>
         <span class="small" id="market-updated">loading…</span>
@@ -172,7 +206,7 @@
       </p>
     </section>
 
-    <section class="panel" id="earnings-panel">
+    <section class="panel" id="earnings-panel" data-page="earnings">
       <div class="panel-head">
         <h2>Expected earnings</h2>
         <span class="small">honest math, not a promise</span>
@@ -223,7 +257,7 @@
       </p>
     </section>
 
-    <section class="panel" id="plan-panel">
+    <section class="panel" id="plan-panel" data-page="planner">
       <div class="panel-head">
         <h2>Withdrawal planner</h2>
         <span class="small">manual · no API · no custody</span>
@@ -281,7 +315,7 @@
       <div class="plan-log" id="plan-log"></div>
     </section>
 
-    <section class="panel header-panel">
+    <section class="panel header-panel" data-page="header">
       <div class="panel-head">
         <h2>Block header</h2>
         <span class="small">80 bytes · scrypt(1024,1,1)</span>
@@ -307,7 +341,7 @@
       </div>
     </section>
 
-    <section class="panel shares-panel">
+    <section class="panel shares-panel" data-page="shares">
       <div class="panel-head">
         <h2>Shares <span class="small" id="shares-note">live</span></h2>
         <button id="clear-shares" class="ghost">clear</button>
@@ -317,7 +351,7 @@
       </div>
     </section>
 
-    <section class="panel log-panel">
+    <section class="panel log-panel" data-page="log">
       <div class="panel-head">
         <h2>Log</h2>
         <button id="clear-log" class="ghost">clear</button>
@@ -325,7 +359,7 @@
       <div id="log" class="log" aria-live="polite"></div>
     </section>
 
-    <section class="panel explain">
+    <section class="panel explain" data-page="about">
       <h2>What is actually happening</h2>
       <ol class="steps">
         <li><b>Subscribe to a pool.</b> Your Cloudflare Worker opens a TCP socket to the pool and relays Stratum JSON over a WebSocket.</li>

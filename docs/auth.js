@@ -96,6 +96,32 @@ async function verifyToken(value) {
   return res.json();
 }
 
+function setResetOpen(open) {
+  const box = $('#reset-box');
+  if (!box) return;
+  box.classList.toggle('hidden', !open);
+  const button = $('#reset-btn');
+  if (button) button.setAttribute('aria-expanded', String(open));
+  if (!open) {
+    for (const id of ['reset-current', 'reset-new', 'reset-confirm']) {
+      const field = $(id);
+      if (field) field.value = '';
+    }
+  }
+}
+
+async function postReset(currentPassword, newPassword) {
+  const res = await fetch(AUTH_BASE + '/auth/reset', {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'reset failed');
+  return data;
+}
+
 export function getToken() {
   if (token && !tokenExpired(token)) return token;
   const saved = storedToken();
@@ -159,6 +185,53 @@ export async function bootAuth(handlers) {
       saveToken('');
       if (onLock) onLock();
       showLock('Locked.');
+    });
+  }
+
+  const resetBtn = $('#reset-btn');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      const box = $('#reset-box');
+      setResetOpen(box ? box.classList.contains('hidden') : false);
+      setMessage('', '');
+    });
+  }
+
+  const resetCancel = $('#reset-cancel');
+  if (resetCancel) resetCancel.addEventListener('click', () => setResetOpen(false));
+
+  const resetForm = $('#reset-form');
+  if (resetForm) {
+    resetForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const current = $('#reset-current').value || '';
+      const next = $('#reset-new').value || '';
+      const confirm = $('#reset-confirm').value || '';
+      if (!current || !next || !confirm) {
+        setMessage('Fill in all three password fields.', 'danger');
+        return;
+      }
+      if (next !== confirm) {
+        setMessage('The new passwords do not match.', 'danger');
+        return;
+      }
+      const submit = $('#reset-submit');
+      if (submit) submit.disabled = true;
+      setMessage('changing password...', 'muted');
+      try {
+        await postReset(current, next);
+        setResetOpen(false);
+        saveToken('');
+        showLock('Password changed. Wait a few seconds, then sign in with the new password.');
+      } catch (err) {
+        setMessage(err.message || 'reset failed', 'danger');
+      } finally {
+        for (const id of ['reset-current', 'reset-new', 'reset-confirm']) {
+          const field = $(id);
+          if (field) field.value = '';
+        }
+        if (submit) submit.disabled = false;
+      }
     });
   }
 

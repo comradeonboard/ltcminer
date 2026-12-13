@@ -40,7 +40,7 @@
     <section class="panel explain">
       <h2>What is running here</h2>
       <ol class="steps">
-        <li><b>Static page.</b> <code>docs/</code> is plain HTML, CSS and ES modules. GitHub Pages serves it with a legacy build from branch <code>main</code>, folder <code>/docs</code>.</li>
+        <li><b>Static page.</b> <code>docs/</code> is plain HTML, CSS and ES modules. GitHub Pages serves it with a legacy build from branch <code>main</code>, folder <code>/docs</code>. The site uses page URLs such as <code>#/miner</code> and <code>#/log</code> with a Menu button; switching pages does not stop mining.</li>
         <li><b>Real hashing.</b> <code>docs/scrypt.js</code> implements SHA-256, HMAC, PBKDF2, Salsa20/8, BlockMix, ROMix and scrypt from scratch. <code>docs/miner-worker.js</code> grinds nonce ranges. Nothing is simulated.</li>
         <li><b>Admin lock.</b> <code>docs/auth.js</code> posts the password to <code>/auth/login</code>. The Worker compares it with <code>ADMIN_PASSWORD</code> in its secrets and returns a two-hour HMAC token. The password is never stored in the page or browser storage.</li>
         <li><b>Relay.</b> Browsers cannot open TCP, so <code>src/index.js</code> runs on a Cloudflare Worker, verifies the token, opens one outbound TCP socket to an allow-listed pool, and forwards Stratum JSON over a WebSocket at <code>/ws</code>.</li>
@@ -117,6 +117,7 @@
         <li>Cloudflare and GitHub tokens are never committed. They live in a local <code>.env</code> with mode 600 and in GitHub encrypted secrets.</li>
         <li>The admin credentials are Cloudflare Worker secrets: <code>ADMIN_USER</code>, <code>ADMIN_PASSWORD</code> and <code>SESSION_SECRET</code>. They are not in the repository and not in the page source.</li>
         <li>The page keeps only the short-lived session token in <code>sessionStorage</code>. It never stores the password. The session token is sent in the WebSocket query string because browsers cannot set an Authorization header on a WebSocket.</li>
+        <li><b>Reset password.</b> The lock screen asks for the current and new password and calls <code>POST /auth/reset</code>. The Worker checks the current password and writes <code>ADMIN_PASSWORD</code> through the Cloudflare API using the <code>CF_API_TOKEN</code> secret. Allow a few seconds for the new secret to reach every Worker isolate.</li>
         <li><code>.env</code>, <code>.wrangler/</code>, <code>node_modules/</code> and <code>dist/</code> are in <code>.gitignore</code>.</li>
         <li>To replace a provider token, create a new one with the same permissions, update <code>.env</code> and the repository secret, then delete the old token. To invalidate admin sessions immediately, rotate <code>SESSION_SECRET</code>.</li>
       </ol>

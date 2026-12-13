@@ -26,6 +26,9 @@ const MAX_LOGIN_BODY = 2048;
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 5;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
+const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
+let passwordOverride = '';
+const resetAttempts = new Map();
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -38,7 +41,7 @@ export default {
     if (url.pathname === '/ws') {
       return handleRelay(request, env, ctx);
     }
-    if (url.pathname === '/auth/login' || url.pathname === '/auth/session') {
+    if (url.pathname === '/auth/login' || url.pathname === '/auth/session' || url.pathname === '/auth/reset') {
       return handleAuth(request, env, url.pathname);
     }
     if (url.pathname === '/healthz') {
@@ -143,6 +146,33 @@ async function safeEqual(a, b) {
   return diff === 0;
 }
 
+function activePassword(env) {
+  return passwordOverride || env.ADMIN_PASSWORD || '';
+}
+
+function resetLockedFor(key) {
+  const entry = resetAttempts.get(key);
+  if (!entry) return 0;
+  const now = Date.now();
+  if (entry.until && entry.until > now) return Math.ceil((entry.until - now) / 1000);
+  if (now - entry.first > LOGIN_WINDOW_MS) {
+    resetAttempts.delete(key);
+    return 0;
+  }
+  return 0;
+}
+
+function recordResetFailure(key) {
+  const now = Date.now();
+  const entry = resetAttempts.get(key);
+  if (!entry || now - entry.first > LOGIN_WINDOW_MS) {
+    resetAttempts.set(key, { first: now, count: 1, until: 0 });
+    return;
+  }
+  entry.count += 1;
+  if (entry.count >= LOGIN_MAX_FAILURES) entry.until = now + LOGIN_LOCK_MS;
+}
+
 function loginKey(request) {
   return request.headers.get('CF-Connecting-IP') || 'unknown';
 }
@@ -176,6 +206,10 @@ async function handleAuth(request, env, path) {
     return new Response(null, { status: 204, headers: cors });
   }
 
+  if (path === '/auth/reset') {
+    return handleReset(request, env, cors);
+  }
+
   if (path === '/auth/session') {
     if (request.method !== 'GET') return jsonResponse({ error: 'method not allowed' }, 405, cors);
     const authorization = request.headers.get('Authorization') || '';
@@ -188,7 +222,7 @@ async function handleAuth(request, env, path) {
 
   if (request.method !== 'POST') return jsonResponse({ error: 'method not allowed' }, 405, cors);
 
-  if (!env.ADMIN_USER || !env.ADMIN_PASSWORD || !env.SESSION_SECRET) {
+  if (!env.ADMIN_USER || !activePassword(env) || !env.SESSION_SECRET) {
     return jsonResponse({ error: 'admin login is not configured' }, 503, cors);
   }
 
@@ -216,7 +250,7 @@ async function handleAuth(request, env, path) {
   }
 
   const userOk = await safeEqual(username, env.ADMIN_USER);
-  const passOk = await safeEqual(password, env.ADMIN_PASSWORD);
+  const passOk = await safeEqual(password, activePassword(env));
   if (!userOk || !passOk) {
     recordLoginFailure(key);
     return jsonResponse({ error: 'invalid username or password' }, 401, cors);
@@ -225,6 +259,72 @@ async function handleAuth(request, env, path) {
   loginAttempts.delete(key);
   const token = await signToken(env, username);
   return jsonResponse({ token, expiresIn: TOKEN_TTL_SECONDS, user: username }, 200, cors);
+}
+
+async function handleReset(request, env, cors) {
+  if (request.method !== 'POST') return jsonResponse({ error: 'method not allowed' }, 405, cors);
+
+  if (!env.ADMIN_USER || !activePassword(env) || !env.SESSION_SECRET) {
+    return jsonResponse({ error: 'admin login is not configured' }, 503, cors);
+  }
+  if (!env.CF_API_TOKEN || !env.CF_ACCOUNT_ID || !env.WORKER_NAME) {
+    return jsonResponse({ error: 'password reset is not configured' }, 503, cors);
+  }
+
+  const key = 'reset:' + (request.headers.get('CF-Connecting-IP') || 'unknown');
+  const lockedFor = resetLockedFor(key);
+  if (lockedFor > 0) {
+    return jsonResponse({ error: `too many attempts, try again in ${lockedFor}s` }, 429, cors);
+  }
+
+  const raw = await request.text();
+  if (raw.length > MAX_LOGIN_BODY) return jsonResponse({ error: 'request too large' }, 413, cors);
+
+  let body;
+  try {
+    body = JSON.parse(raw || '{}');
+  } catch {
+    return jsonResponse({ error: 'bad request' }, 400, cors);
+  }
+
+  const current = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+  const next = typeof body.newPassword === 'string' ? body.newPassword : '';
+  if (!current || !next) {
+    recordResetFailure(key);
+    return jsonResponse({ error: 'invalid current password' }, 401, cors);
+  }
+  if (next.length < 8 || next.length > 128) {
+    return jsonResponse({ error: 'new password must be 8 to 128 characters' }, 400, cors);
+  }
+  if (!(await safeEqual(current, activePassword(env)))) {
+    recordResetFailure(key);
+    return jsonResponse({ error: 'invalid current password' }, 401, cors);
+  }
+
+  resetAttempts.delete(key);
+  let response;
+  try {
+    response = await fetch(
+      `${CF_API_BASE}/accounts/${env.CF_ACCOUNT_ID}/workers/scripts/${env.WORKER_NAME}/secrets`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${env.CF_API_TOKEN}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ name: 'ADMIN_PASSWORD', text: next, type: 'secret_text' }),
+      },
+    );
+  } catch {
+    return jsonResponse({ error: 'password update failed' }, 502, cors);
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.success) {
+    return jsonResponse({ error: 'password update failed' }, 502, cors);
+  }
+
+  passwordOverride = next;
+  return jsonResponse({ ok: true }, 200, cors);
 }
 
 /* ------------------------------------------------------------------ */

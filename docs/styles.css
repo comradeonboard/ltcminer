@@ -847,3 +847,61 @@ body.locked footer { display: none; }
 #login-message.muted { color: var(--muted); }
 
 #device { color: var(--muted); }
+
+/* ---------------- section pages + menu ---------------- */
+
+.top { z-index: 10; }
+
+body:not(.locked) #lock-panel { display: none; }
+body:not(.locked) main > section:not(#lock-panel) { display: none; }
+body:not(.locked) main > section.is-active { display: block; grid-column: 1 / -1; }
+body.locked .menu-wrap { display: none; }
+
+.menu-wrap { position: relative; flex: 0 0 auto; }
+
+.menu-btn { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+
+.menu-glyph { font-size: 16px; line-height: 1; }
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 210px;
+  padding: 7px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 50;
+}
+
+.menu a {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.menu a:hover { color: var(--text); background: var(--panel-2); }
+
+.menu a.active { color: var(--btc); background: var(--btc-soft); }
+
+/* ---------------- password reset ---------------- */
+
+.reset-btn { margin-top: 14px; }
+
+.reset-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.reset-actions { display: flex; gap: 8px; }
+.reset-actions button { flex: 1; }
