@@ -42,8 +42,9 @@
       <ol class="steps">
         <li><b>Static page.</b> <code>docs/</code> is plain HTML, CSS and ES modules. GitHub Pages serves it with a legacy build from branch <code>main</code>, folder <code>/docs</code>.</li>
         <li><b>Real hashing.</b> <code>docs/scrypt.js</code> implements SHA-256, HMAC, PBKDF2, Salsa20/8, BlockMix, ROMix and scrypt from scratch. <code>docs/miner-worker.js</code> grinds nonce ranges. Nothing is simulated.</li>
-        <li><b>Relay.</b> Browsers cannot open TCP, so <code>src/index.js</code> runs on a Cloudflare Worker, opens one outbound TCP socket to an allow-listed pool, and forwards Stratum JSON over a WebSocket at <code>/ws</code>.</li>
-        <li><b>Pool.</b> Shares go to <code>eu.litecoinpool.org:3333</code> or another allow-listed pool. A share is only counted when the pool accepts it.</li>
+        <li><b>Admin lock.</b> <code>docs/auth.js</code> posts the password to <code>/auth/login</code>. The Worker compares it with <code>ADMIN_PASSWORD</code> in its secrets and returns a two-hour HMAC token. The password is never stored in the page or browser storage.</li>
+        <li><b>Relay.</b> Browsers cannot open TCP, so <code>src/index.js</code> runs on a Cloudflare Worker, verifies the token, opens one outbound TCP socket to an allow-listed pool, and forwards Stratum JSON over a WebSocket at <code>/ws</code>.</li>
+        <li><b>Pool.</b> The pool is fixed to <code>eu.litecoinpool.org:3333</code> and hidden. The worker name is the detected device label. A share is only counted when the pool accepts it.</li>
       </ol>
       <p class="fine">
         scrypt is memory-hard: every candidate does 1024 rounds and touches 128 KiB.
@@ -90,7 +91,8 @@
       <ol class="steps">
         <li>Create a Cloudflare API token from <b>My Profile &rarr; API Tokens</b>. The <b>Edit Cloudflare Workers</b> template is enough: Workers Scripts Edit, Account Settings Read, User Details Read.</li>
         <li>Add <code>CLOUDFLARE_API_TOKEN</code> and <code>CLOUDFLARE_ACCOUNT_ID</code> as GitHub Actions repository secrets.</li>
-        <li>Run <b>build-and-deploy</b>. The workflow tests first, then uploads the script with plain-text <code>DEFAULT_POOL</code> and <code>ALLOWED_POOLS</code> bindings.</li>
+        <li>Add the Worker secrets once: <code>ADMIN_USER</code>, <code>ADMIN_PASSWORD</code> and <code>SESSION_SECRET</code>. They are separate from the script upload and never enter the repository.</li>
+        <li>Run <b>build-and-deploy</b>. The workflow tests first, then uploads the script with plain-text <code>DEFAULT_POOL</code>, <code>ALLOWED_POOLS</code>, <code>AUTH_ORIGINS</code> and <code>ALLOWED_ORIGINS</code> bindings.</li>
         <li>Enable the <code>workers.dev</code> subdomain and check <code>/healthz</code>. It must return <code>ok</code>.</li>
       </ol>
       <p class="fine">
@@ -112,9 +114,11 @@
     <section class="panel explain">
       <h2>Credentials</h2>
       <ol class="steps">
-        <li>Tokens are never committed and never put in a URL. They live in a local <code>.env</code> with mode 600 and in GitHub encrypted secrets.</li>
+        <li>Cloudflare and GitHub tokens are never committed. They live in a local <code>.env</code> with mode 600 and in GitHub encrypted secrets.</li>
+        <li>The admin credentials are Cloudflare Worker secrets: <code>ADMIN_USER</code>, <code>ADMIN_PASSWORD</code> and <code>SESSION_SECRET</code>. They are not in the repository and not in the page source.</li>
+        <li>The page keeps only the short-lived session token in <code>sessionStorage</code>. It never stores the password. The session token is sent in the WebSocket query string because browsers cannot set an Authorization header on a WebSocket.</li>
         <li><code>.env</code>, <code>.wrangler/</code>, <code>node_modules/</code> and <code>dist/</code> are in <code>.gitignore</code>.</li>
-        <li>A token cannot be copied or extended. To replace one, create a new token with the same permissions, update <code>.env</code> and the repository secret, then delete the old token.</li>
+        <li>To replace a provider token, create a new one with the same permissions, update <code>.env</code> and the repository secret, then delete the old token. To invalidate admin sessions immediately, rotate <code>SESSION_SECRET</code>.</li>
       </ol>
     </section>
 
@@ -122,9 +126,10 @@
       <h2>Verifying</h2>
       <ol class="steps">
         <li><code>curl https://ltcminer.YOUR-SUBDOMAIN.workers.dev/healthz</code> returns <code>ok</code>.</li>
-        <li>A WebSocket upgrade against <code>/ws?pool=eu.litecoinpool.org:3333</code> returns <code>101</code> and then Stratum lines.</li>
+        <li><code>POST /auth/login</code> with the admin credentials returns a token. The same login with a wrong password returns <code>401</code>.</li>
+        <li>A WebSocket upgrade against <code>/ws?pool=eu.litecoinpool.org:3333</code> without a token returns <code>401</code>. With a valid token it returns <code>101</code> and then Stratum lines.</li>
         <li>A <code>502</code> means the Worker cannot reach the pool, not that the page is broken.</li>
-        <li>On the page, paste a receiving address and press <b>Start mining</b>. No relay URL is needed. litecoinpool.org also needs a worker name and worker password (defaults <code>1</code> / <code>1</code>); the page sends them as <code>account.worker</code>. The log shows <code>subscribed</code>, <code>authorized</code>, and eventually <code>share accepted</code>. Rejections are shown verbatim.</li>
+        <li>On the page, unlock with the admin account, paste a receiving address and press <b>Start mining</b>. No relay URL or pool choice is needed. The device field is filled automatically and sent as <code>account.worker</code> with the default worker password <code>1</code>. The log shows <code>subscribed</code>, <code>authorized</code>, and eventually <code>share accepted</code>. Rejections are shown verbatim.</li>
       </ol>
       <p class="fine">
         A phone may run for a long time without a share. That is expected at this hashrate.

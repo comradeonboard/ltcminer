@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
 </head>
-<body class="ltc">
+<body class="ltc locked">
   <div class="bg-grid" aria-hidden="true"></div>
 
   <header class="top">
@@ -25,9 +25,36 @@
       <span class="dot muted" id="dot"></span>
       <span id="status">idle</span>
     </div>
+
+    <button id="logout" class="ghost lock-btn hidden" type="button">Lock</button>
   </header>
 
   <main>
+    <section class="panel lock-panel" id="lock-panel">
+      <div class="lock-icon" aria-hidden="true">🔒</div>
+      <h1>Admin access</h1>
+      <p class="note">
+        This miner is private. Sign in with the admin account to unlock the relay.
+        The Cloudflare Worker checks the password and issues a short-lived session.
+      </p>
+
+      <form id="login-form" class="login-form" autocomplete="off">
+        <label>
+          <span>Username</span>
+          <input id="login-user" type="text" value="comradeonboard" maxlength="64" spellcheck="false" autocomplete="username">
+        </label>
+        <label>
+          <span>Password</span>
+          <input id="login-pass" type="password" maxlength="128" autocomplete="current-password">
+        </label>
+        <button id="login-submit" class="primary" type="submit">Unlock miner</button>
+      </form>
+
+      <p class="note" id="login-message"></p>
+      <p class="fine">Password recovery: <a href="mailto:comradeonboard@gmail.com">comradeonboard@gmail.com</a></p>
+      <p class="fine">The password is never stored by this page. Only a short-lived session token is kept until you close the tab or press Lock.</p>
+    </section>
+
     <section class="panel hero ltc">
       <div class="hero-head">
         <div>
@@ -71,23 +98,9 @@
           <span>LTC receiving address or pool account</span>
           <input id="address" type="text" placeholder="paste your ltc1… address or pool account name" spellcheck="false">
         </label>
-        <label>
-          <span>Pool</span>
-          <input id="pool" type="text" list="pool-presets" value="eu.litecoinpool.org:3333" spellcheck="false">
-          <datalist id="pool-presets">
-            <option value="eu.litecoinpool.org:3333">litecoinpool.org · EU</option>
-            <option value="us.litecoinpool.org:3333">litecoinpool.org · US East</option>
-            <option value="us2.litecoinpool.org:3333">litecoinpool.org · US West</option>
-            <option value="www.mining-dutch.nl:3421">Mining-Dutch · scrypt</option>
-          </datalist>
-        </label>
-        <label>
-          <span>Worker name</span>
-          <input id="worker" type="text" value="1" maxlength="24" spellcheck="false">
-        </label>
-        <label>
-          <span>Worker password</span>
-          <input id="password" type="text" value="1" maxlength="64" spellcheck="false">
+        <label class="wide">
+          <span>Device (automatic worker name)</span>
+          <input id="device" type="text" value="detecting..." readonly spellcheck="false">
         </label>
       </form>
 
@@ -97,18 +110,15 @@
         you own and with the owner's consent.
       </p>
       <p class="note">
-        The relay is already running on Cloudflare. Paste your address and press <b>Start mining</b>.
+        The relay and pool are fixed and hidden. Paste your address and press <b>Start mining</b>.
         There is no server to set up and no WebSocket link to copy.
       </p>
       <p class="note">
-        litecoinpool.org expects <b>account.worker</b> as the username and the worker
-        password, so those two fields are sent as-is. Its defaults are worker
-        <code>1</code> and password <code>1</code>. Never use your account password
-        as a worker password.
-      </p>
-      <p class="note">
-        Mining-Dutch usually accepts a bare address as the username and ignores the
-        worker suffix; leave worker <code>1</code>, password <code>x</code>.
+        The worker name is filled automatically from this device: the phone model on Android,
+        iPhone or iPad on iOS, and the operating system on a laptop. litecoinpool.org receives
+        it as <b>account.worker</b> with the default worker password <code>1</code>. If the
+        device worker does not exist on your account, the miner retries once as worker
+        <code>1</code> so the session still works.
       </p>
     </section>
 

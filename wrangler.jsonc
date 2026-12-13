@@ -10,7 +10,9 @@
   },
   "vars": {
     "DEFAULT_POOL": "eu.litecoinpool.org:3333",
-    "ALLOWED_POOLS": "eu.litecoinpool.org:3333,us.litecoinpool.org:3333,us2.litecoinpool.org:3333,www.mining-dutch.nl:3421"
+    "ALLOWED_POOLS": "eu.litecoinpool.org:3333,us.litecoinpool.org:3333,us2.litecoinpool.org:3333,www.mining-dutch.nl:3421",
+    "AUTH_ORIGINS": "https://comradeonboard.github.io,https://ltcminer.comradeonboard.workers.dev,http://localhost:8080,http://127.0.0.1:8080",
+    "ALLOWED_ORIGINS": "https://comradeonboard.github.io,https://ltcminer.comradeonboard.workers.dev,http://localhost:8080,http://127.0.0.1:8080"
   },
   "observability": {
     "enabled": true

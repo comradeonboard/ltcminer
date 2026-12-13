@@ -765,3 +765,85 @@ body.ltc .bar-fill {
 #market-panel,
 #earnings-panel,
 #plan-panel { grid-column: 1 / -1; }
+
+/* ---------------- admin lock ---------------- */
+
+body.locked main > section:not(#lock-panel) { display: none; }
+body.locked .status { display: none; }
+body.locked footer { display: none; }
+
+.lock-panel {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: 440px;
+  margin: 6vh auto 0;
+  padding: 26px;
+}
+
+.lock-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--btc-soft);
+  border: 1px solid rgba(247, 147, 26, 0.25);
+  font-size: 21px;
+  margin-bottom: 14px;
+}
+
+.lock-panel h1 {
+  margin: 0 0 8px;
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+}
+
+.lock-panel .note { margin: 8px 0 0; }
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  margin-top: 16px;
+}
+
+.login-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-form label > span {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.login-form input {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 10px 12px;
+  outline: none;
+}
+
+.login-form input:focus {
+  border-color: rgba(93, 140, 240, 0.65);
+  box-shadow: 0 0 0 3px rgba(93, 140, 240, 0.12);
+}
+
+.login-form button { margin-top: 3px; width: 100%; }
+
+.lock-btn { flex: 0 0 auto; }
+
+#login-message.danger { color: var(--red); }
+#login-message.muted { color: var(--muted); }
+
+#device { color: var(--muted); }

@@ -34,9 +34,10 @@ people's devices without permission is abuse.
 
 ```
 browser (Web Workers, scrypt)
-   |  WebSocket, newline-delimited Stratum JSON
+   |  POST /auth/login  -> short-lived HMAC session token
+   |  WebSocket /ws?pool=...&token=...  (token required)
    v
-Cloudflare Worker  /ws   <--- this is the part you have to deploy
+Cloudflare Worker  /auth + /ws   <--- this is the part you have to deploy
    |  outbound TCP, cloudflare:sockets
    v
 Litecoin Stratum pool (eu.litecoinpool.org:3333, ...)
@@ -47,7 +48,10 @@ in `src/index.js` opens one outbound TCP connection to a fixed, allow-listed
 pool and shuttles bytes between it and a browser WebSocket. It is deliberately
 not a general TCP proxy: only the host:port pairs in `ALLOWED_POOLS` work.
 
-The page never auto-starts. Mining begins only when you press **Start mining**.
+The relay is admin-only. The Worker checks the login password held in Worker
+secrets, issues a two-hour HMAC token, and rejects any `/ws` upgrade without a
+valid token. The page never auto-starts, and mining begins only when you press
+**Start mining** after unlocking.
 
 ## The scrypt part
 
@@ -87,8 +91,9 @@ difficulties. That constant is `LTC_DIFF1` in `docs/scrypt.js`.
 
 | Path | Purpose |
 | --- | --- |
-| `docs/index.html` | page markup |
+| `docs/index.html` | page markup and the admin lock screen |
 | `docs/app.js` | UI, job assembly, Stratum client, nonce ranges |
+| `docs/auth.js` | login, session restore, logout |
 | `docs/miner-worker.js` | scrypt nonce grinding loop |
 | `docs/scrypt.js` | SHA-256, HMAC, PBKDF2, scrypt, target math |
 | `docs/process.html` | the build and deploy process, readable on the site |
@@ -104,16 +109,20 @@ assets, so the Worker URL can serve the page and relay at once.
 
 ## Mining flow
 
-1. **Subscribe.** The page opens `wss://<worker>/ws?pool=<host:port>`. The
-   Worker opens TCP to that pool and forwards `mining.subscribe` and
+1. **Unlock.** The page sends the admin password to `POST /auth/login`. The
+   Worker compares it with `ADMIN_PASSWORD` in its secrets and returns a
+   two-hour HMAC token signed with `SESSION_SECRET`.
+2. **Subscribe.** The page opens
+   `wss://<worker>/ws?pool=<host:port>&token=<token>`. The Worker verifies the
+   token, opens TCP to that pool, and forwards `mining.subscribe` and
    `mining.authorize`.
-2. **Assemble 80 bytes.** `version` (4) + previous block hash (32) + merkle
+3. **Assemble 80 bytes.** `version` (4) + previous block hash (32) + merkle
    root (32) + `ntime` (4) + `nbits` (4) + `nonce` (4). The merkle root uses
    SHA-256d. Prevhash words are byte-reversed per 4-byte word as Stratum
    requires.
-3. **Run scrypt.** `scrypt(header, header, N=1024, r=1, p=1)` gives 32 raw
+4. **Run scrypt.** `scrypt(header, header, N=1024, r=1, p=1)` gives 32 raw
    bytes. The display hash is the full byte reversal of those bytes.
-4. **Compare and submit.** Below the pool share target, the nonce is sent as 8
+5. **Compare and submit.** Below the pool share target, the nonce is sent as 8
    hex characters, big-endian, with `mining.submit`. The pool replies with
    `true` (accepted) or an error, which the page shows.
 
@@ -159,9 +168,18 @@ a separate Phase 2 integration and requires that provider's written permission.
 4. In this repo: **Settings -> Secrets and variables -> Actions** and add:
    - `CLOUDFLARE_API_TOKEN`
    - `CLOUDFLARE_ACCOUNT_ID`
-5. Run **Actions -> build-and-deploy -> Run workflow**. The test job must pass;
+5. Add the three Worker secrets once. These are not GitHub Actions secrets and
+   are not in the repository:
+   - `ADMIN_USER` = the admin username
+   - `ADMIN_PASSWORD` = the admin password (a long random value is best)
+   - `SESSION_SECRET` = 32 random bytes as hex
+   With Wrangler:
+   `npx wrangler secret put ADMIN_USER`, then `ADMIN_PASSWORD`, then
+   `SESSION_SECRET`. If the secret is missing, login returns 503 and `/ws`
+   stays closed.
+6. Run **Actions -> build-and-deploy -> Run workflow**. The test job must pass;
    the deploy job is skipped automatically when the token secret is empty.
-6. Check `https://ltcminer.YOUR-SUBDOMAIN.workers.dev/healthz`. It should
+7. Check `https://ltcminer.YOUR-SUBDOMAIN.workers.dev/healthz`. It should
    return `ok`.
 
 ### Option B: direct API call
@@ -172,13 +190,19 @@ The deploy script used during development is a small `curl` wrapper around:
 PUT https://api.cloudflare.com/client/v4/accounts/<account>/workers/scripts/ltcminer
   metadata = {"main_module":"index.js","compatibility_date":"...",
               "bindings":[{"type":"plain_text","name":"DEFAULT_POOL",...},
-                          {"type":"plain_text","name":"ALLOWED_POOLS",...}]}
+                          {"type":"plain_text","name":"ALLOWED_POOLS",...},
+                          {"type":"plain_text","name":"AUTH_ORIGINS",...},
+                          {"type":"plain_text","name":"ALLOWED_ORIGINS",...}]}
   index.js = <src/index.js>
+PUT .../workers/scripts/ltcminer/secrets   {"name":"ADMIN_USER",...}
+PUT .../workers/scripts/ltcminer/secrets   {"name":"ADMIN_PASSWORD",...}
+PUT .../workers/scripts/ltcminer/secrets   {"name":"SESSION_SECRET",...}
 POST .../workers/scripts/ltcminer/subdomain   {"enabled":true}
 ```
 
 The script upload is a multipart form. This keeps the Worker in sync without a
-local Node or Wrangler install.
+local Node or Wrangler install. Secrets are separate from the script upload and
+are never written into the repository.
 
 ### Get a pool account
 
@@ -190,21 +214,26 @@ including litecoinpool.org, require an account name plus a worker:
 
 litecoinpool.org wants the username as `account.worker` and the worker password
 as the Stratum password. Its defaults are worker `1` and password `1`. The page
-builds `account.worker` from the address/account and Worker name fields. Never
-use your account login password as a worker password.
+builds `account.worker` automatically: the pool is fixed to
+`eu.litecoinpool.org:3333`, the worker password is `1`, and the worker name is
+the detected device label. The field is read-only and labelled **Device**. If
+that worker does not exist on the account, the miner retries once as worker
+`1` so the session still works. Never use your account login password as a
+worker password.
 
 On https://comradeonboard.github.io/ltcminer/ the relay is already built in
 (`wss://ltcminer.comradeonboard.workers.dev/ws`), so there is no URL to copy and
 no server to start. Just:
 
+- Unlock with the admin username and password.
 - **LTC receiving address or pool account**: your address, or the account name
   the pool issued.
-- **Pool**: `eu.litecoinpool.org:3333` or another entry from the list.
-- **Worker name**: `1` unless you created a named worker.
-- **Worker password**: `1` unless you set one on the pool site.
+- **Device**: filled automatically from the phone model or laptop operating
+  system. It is sent as the worker name.
 
-Press **Start mining**. The log shows `subscribed`, `authorized as ...`, and
-eventually `share accepted` or `share rejected`.
+The pool and the worker password are hidden and fixed. Press **Start mining**.
+The log shows `subscribed`, `authorized as ...`, and eventually
+`share accepted` or `share rejected`.
 
 Forking the repo? Change `RELAY_URL` near the "Pool settings" block in
 `docs/app.js` to your own Worker URL. When the page is served by the Worker
@@ -237,10 +266,18 @@ The CI runner is GitHub Actions; no test runner is expected on the phone.
 ## Credentials and rotating them
 
 - Secrets live outside the repo, in a local `.env` with mode `600`, and are
-  also stored as GitHub encrypted secrets for Actions.
+  also stored as GitHub encrypted secrets for Actions where needed.
+- The admin login is enforced by the Worker. `ADMIN_USER`, `ADMIN_PASSWORD` and
+  `SESSION_SECRET` are Cloudflare Worker secrets, never repository files.
+- The page never stores the password in `localStorage`, `sessionStorage`, a
+  cookie, or the DOM after login. It keeps only the short-lived HMAC session
+  token in `sessionStorage`.
+- Browsers cannot set an `Authorization` header on a WebSocket, so the session
+  token is passed in the `/ws` query string. It expires after two hours and is
+  not the password. Do not log it or share it. The page removes it from the
+  relay URL before writing the URL to the log.
 - `.env`, `.wrangler/`, `node_modules/` and `dist/` are listed in `.gitignore`.
-- Never commit a token, never paste one into a page, and never put one in a
-  query string.
+- Never commit a token or a password, and never paste one into the page source.
 
 A token cannot be duplicated. To replace an exposed one:
 
@@ -252,25 +289,44 @@ A token cannot be duplicated. To replace an exposed one:
 GitHub tokens: **Settings -> Developer settings -> Personal access tokens**.
 Cloudflare tokens: **My Profile -> API Tokens**.
 
+To rotate the admin password, update `ADMIN_PASSWORD` with
+`npx wrangler secret put ADMIN_PASSWORD` and in the local `.env`. Existing
+sessions stay valid until they expire. To invalidate every session immediately,
+also rotate `SESSION_SECRET`.
+
 ## Verifying a deployment
 
 ```sh
 curl https://ltcminer.YOUR-SUBDOMAIN.workers.dev/healthz
 # ok
 
+read -r -s ADMIN_PASSWORD
+TOKEN=$(curl -sS -X POST \
+  -H 'content-type: application/json' \
+  --data "{\"username\":\"comradeonboard\",\"password\":\"$ADMIN_PASSWORD\"}" \
+  https://ltcminer.YOUR-SUBDOMAIN.workers.dev/auth/login \
+  | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+
 curl -i -H "Connection: Upgrade" -H "Upgrade: websocket" \
   -H "Sec-WebSocket-Version: 13" \
   -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
-  "https://ltcminer.YOUR-SUBDOMAIN.workers.dev/ws?pool=eu.litecoinpool.org:3333"
+  "https://ltcminer.YOUR-SUBDOMAIN.workers.dev/ws?pool=eu.litecoinpool.org:3333&token=$TOKEN"
 # HTTP/1.1 101 Switching Protocols, then Stratum lines
 ```
 
 A `101` plus a pool `mining.set_difficulty` or `mining.notify` line means the
-outbound TCP socket works. A `502` or `530` means the Worker cannot reach the
-pool from that Cloudflare location.
+outbound TCP socket works. The same request without `token` must return `401`.
+A `502` or `530` means the Worker cannot reach the pool from that Cloudflare
+location.
 
 ## Troubleshooting
 
+- **Login returns 503**: `ADMIN_USER`, `ADMIN_PASSWORD` or `SESSION_SECRET` is
+  missing from the Worker secrets.
+- **Login returns 429**: five failed attempts from the same IP in ten minutes.
+  Wait fifteen minutes. The counter is best-effort and lives in Worker memory.
+- **`/ws` returns 401**: the session token is missing, expired, or signed with a
+  different `SESSION_SECRET`. Unlock again.
 - **`/ws` returns 502 or hangs without data**: the pool is down, blocking the
   Cloudflare egress IP, or the pool name is not in `ALLOWED_POOLS`.
 - **Pool sends `mining.notify` but no shares**: normal at phone hashrates. A
@@ -280,8 +336,9 @@ pool from that Cloudflare location.
   allows it, or just wait.
 - **Every share rejected after a code change**: check display byte order. Raw
   scrypt is little-endian; the pool hash is the full 32-byte reversal.
-- **Page shows "relay not configured"**: set the WebSocket URL, or open the
-  page from the Worker URL where it is inferred.
+- **Authorize rejected, then retries as worker 1**: the detected device worker
+  does not exist on the litecoinpool account. Create it on the account page with
+  password `1`, or ignore the retry and keep using worker `1`.
 - **GitHub Pages 404**: Pages source must be branch `main`, folder `/docs`.
 
 ## License

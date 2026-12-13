@@ -13,6 +13,7 @@ import {
   difficultyFromDisplayHex,
   targetFromDifficulty,
 } from './scrypt.js';
+import { bootAuth, getToken, requireToken } from './auth.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -36,6 +37,7 @@ const state = {
   header: null,
   lastDispatch: null,
   shares: [],
+  workerName: '1',
   pool: {
     en1: null,
     en2Size: 4,
@@ -270,10 +272,11 @@ function onShareResult(id, ok, error) {
 /* ------------------------------------------------------------------ */
 
 class Stratum {
-  constructor({ url, username, password }) {
+  constructor({ url, username, password, fallbackUsername }) {
     this.url = url;
     this.username = username;
     this.password = password || 'x';
+    this.fallbackUsername = fallbackUsername || '';
     this.ws = null;
     this.buffer = '';
     this.nextId = 1;
@@ -292,7 +295,13 @@ class Stratum {
     pool.lastNotify = null;
     pool.en2Counter = 0;
     setStatus('connecting', 'warn');
-    log(`connecting to relay ${this.url}`, 'info');
+    let safeUrl = this.url;
+    try {
+      const parsed = new URL(this.url);
+      parsed.searchParams.delete('token');
+      safeUrl = parsed.toString();
+    } catch {}
+    log(`connecting to relay ${safeUrl}`, 'info');
 
     let ws;
     try {
@@ -318,6 +327,12 @@ class Stratum {
     ws.onclose = (ev) => {
       this.ready = false;
       log(`relay closed (${ev.code}${ev.reason ? ' ' + ev.reason : ''})`, 'warn');
+      if (this.alive && !getToken()) {
+        log('session expired, stopping miner', 'err');
+        stop();
+        requireToken();
+        return;
+      }
       if (state.running) setStatus('disconnected', 'err');
       if (this.alive) this.retry();
     };
@@ -385,6 +400,11 @@ class Stratum {
       } else if (method === 'mining.authorize') {
         if (msg.result === true || msg.result === 'true' || (msg.result === null && !msg.error)) {
           this.authorized();
+        } else if (this.fallbackUsername && this.username !== this.fallbackUsername) {
+          this.username = this.fallbackUsername;
+          this.fallbackUsername = '';
+          log('device worker was not accepted, retrying with worker 1', 'warn');
+          this.request('mining.authorize', [this.username, this.password]);
         } else {
           log(`authorize rejected: ${JSON.stringify(msg.error)}`, 'err');
           setStatus('authorize failed', 'err');
@@ -487,6 +507,7 @@ class Stratum {
 
 function start() {
   if (state.running) return;
+  if (!requireToken()) return;
 
   const cfg = poolConfig();
   if (!cfg) return;
@@ -1096,32 +1117,97 @@ function relayUrl() {
   return RELAY_URL;
 }
 
-function poolConfig() {
-  const account = $('#address').value.trim();
-  const worker = $('#worker').value.trim();
-  const password = $('#password').value.trim() || '1';
-  const poolName = $('#pool').value.trim() || 'eu.litecoinpool.org:3333';
+const POOL_ADDRESS = 'eu.litecoinpool.org:3333';
+const WORKER_PASSWORD = '1';
 
-  if (!account) {
+/*
+ * Detect a human-readable device label. Android exposes the model through
+ * User-Agent Client Hints and sometimes through the legacy User-Agent. iOS
+ * exposes only the family, and a laptop exposes the operating system. The
+ * label is sanitized because pool worker names are limited to simple ASCII.
+ */
+function sanitizeWorkerName(value) {
+  const cleaned = String(value || '')
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24);
+  return cleaned || 'device';
+}
+
+async function detectDeviceName() {
+  let model = '';
+  let platform = '';
+
+  try {
+    if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      const data = await navigator.userAgentData.getHighEntropyValues(['model', 'platform', 'platformVersion']);
+      model = data.model || '';
+      platform = data.platform || navigator.userAgentData.platform || '';
+    }
+  } catch {}
+
+  const ua = navigator.userAgent || '';
+  if (!model) {
+    const android = ua.match(/Android [^;]+;\s*([^;)]+?)(?:\s+Build\/|\))/i);
+    if (android && android[1]) model = android[1].trim();
+  }
+  if (!model && /iPhone/i.test(ua)) model = 'iPhone';
+  if (!model && /iPad/i.test(ua)) model = 'iPad';
+  if (!model && /iPod/i.test(ua)) model = 'iPod';
+
+  if (!platform) {
+    if (/Windows/i.test(ua)) platform = 'Windows';
+    else if (/Macintosh|Mac OS X/i.test(ua)) platform = 'macOS';
+    else if (/CrOS/i.test(ua)) platform = 'ChromeOS';
+    else if (/Android/i.test(ua)) platform = 'Android';
+    else if (/Linux/i.test(ua)) platform = 'Linux';
+    else if (/iPhone|iPad|iPod/i.test(ua)) platform = 'iOS';
+  }
+
+  return sanitizeWorkerName(model || platform || 'device');
+}
+
+async function initDeviceName() {
+  const name = await detectDeviceName();
+  state.workerName = name;
+  const field = $('#device');
+  if (field) field.value = name;
+}
+
+function poolConfig() {
+  const rawAccount = $('#address').value.trim();
+  const token = getToken();
+
+  if (!rawAccount) {
     log('paste your LTC receiving address or pool account name to start', 'err');
     return null;
   }
+  if (!token) {
+    log('locked: sign in with the admin account first', 'err');
+    return null;
+  }
 
-  // litecoinpool.org wants "<account>.<worker>" and the worker password.
-  // Mining-Dutch ignores the suffix but accepts it, so the same form works.
-  const username = worker ? `${account}.${worker}` : account;
+  // Accept "account" or a full "account.worker" and rebuild the username from
+  // the detected device. Litecoin addresses do not contain a dot.
+  const account = rawAccount.split('.')[0];
+  const worker = state.workerName || '1';
+  const username = `${account}.${worker}`;
 
   const url = new URL(relayUrl());
-  url.searchParams.set('pool', poolName);
-  return { url: url.toString(), username, password };
+  url.searchParams.set('pool', POOL_ADDRESS);
+  url.searchParams.set('token', token);
+  return {
+    url: url.toString(),
+    username,
+    password: WORKER_PASSWORD,
+    fallbackUsername: `${account}.1`,
+  };
 }
 
 function saveSettings() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       address: $('#address').value,
-      pool: $('#pool').value,
-      worker: $('#worker').value,
       threads: $('#threads').value,
     }));
   } catch {}
@@ -1132,8 +1218,6 @@ function loadSettings() {
   try { s = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch {}
   if (s) {
     if (s.address) $('#address').value = s.address;
-    if (s.pool) $('#pool').value = s.pool;
-    if (s.worker) $('#worker').value = s.worker;
     if (s.threads) {
       const n = Math.max(1, Math.min(8, Number(s.threads) || state.threadCount));
       $('#threads').value = n;
@@ -1165,9 +1249,7 @@ function init() {
     }
   });
 
-  for (const id of ['address', 'pool', 'worker']) {
-    $('#' + id).addEventListener('change', saveSettings);
-  }
+  $('#address').addEventListener('change', saveSettings);
 
   $('#clear-log').addEventListener('click', () => { $('#log').innerHTML = ''; });
   $('#clear-shares').addEventListener('click', () => {
@@ -1187,6 +1269,24 @@ function init() {
 
   log(`ready · ${COIN} scrypt · real pool mode only`, 'info');
   log(`relay ready at ${relayUrl()}`, 'ok');
+  log(`device worker name: ${state.workerName}`, 'info');
 }
 
-init();
+let appStarted = false;
+
+async function startApp() {
+  if (appStarted) return;
+  appStarted = true;
+  await initDeviceName();
+  init();
+}
+
+bootAuth({
+  onUnlock: () => {
+    startApp().catch((err) => log(`startup error: ${err.message}`, 'err'));
+  },
+  onLock: () => {
+    if (state.running) stop();
+    setStatus('locked', 'muted');
+  },
+});
